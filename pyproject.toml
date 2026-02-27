@@ -1,0 +1,35 @@
+[build-system]
+# Recommended by:
+# https://packaging.python.org/en/latest/tutorials/packaging-projects/#namespace-packages
+# Accessed 30 Sep 2025.
+requires = ["setuptools >= 77.0.3"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "perf-predict"
+version = "1.0.0-beta.4"
+description = "Performance prediction tool for top applications on NSCC's systems."
+readme = "README.md"
+requires-python = ">= 3.10"
+dependencies = [
+    "numpy>=2.2.4",
+    "pandas>=2.2.3",
+    "scikit-learn>=1.7.0",
+    "skops>=0.13.0",
+    "matplotlib>=3.10.8",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+    "pytest-benchmark>=5.2.3",
+    "ruff>=0.14.10",
+]
+vasp = [
+    "spglib>=2.6.0",
+]
+pmg = [
+    "mp-api>=0.45.12",
+    "pymatgen>=2025.2.18",
+    {include-group = "vasp"},
+]

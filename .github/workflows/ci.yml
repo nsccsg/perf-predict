@@ -1,0 +1,209 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - dev
+      - next
+      - v*
+  pull_request:
+    branches:
+      - main
+      - dev
+      - next
+      - v*
+  workflow_dispatch:
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PIP_DISABLE_PIP_VERSION_CHECK: 1
+  COVERAGE_IGOR_VERBOSE: 1
+  FORCE_COLOR: 1 # pytest output color
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  changed:
+    name: changed
+    runs-on: ubuntu-latest
+    outputs:
+      need-test: ${{ steps.changed-files.outputs.test_any_modified == 'true' }}
+      need-lint: ${{ steps.changed-files.outputs.lint_any_modified == 'true' }}
+      need-requirements-gen: ${{ steps.changed-files.outputs.deps_any_modified == 'true' }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 50 # Assume PRs are less than 50 commits
+
+      - name: Find changed files
+        uses: tj-actions/changed-files@v47
+        id: changed-files
+        with:
+          files_yaml: |
+            common: &common
+              - .github/workflows/ci.yml
+
+            deps: &deps
+              - uv.lock
+              - pyproject.toml
+
+            test: &source
+              - *common
+              - *deps
+              - perfpredict/**
+              - test/**
+
+            lint:
+              - *source
+              - ruff.toml
+
+  test-python:
+    name: "${{ matrix.python-version }}"
+    runs-on: ubuntu-latest
+    needs: [changed]
+    if: needs.changed.outputs.need-test == 'true'
+
+    # Allows unstable Python versions to fail
+    continue-on-error: ${{ startsWith(matrix.python-version, '~') }}
+
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", ""]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Test
+        run: |
+          set -xe
+          make test/ci
+
+  lint-python:
+    name: Linting
+    runs-on: ubuntu-latest
+    needs: [changed]
+    if: needs.changed.outputs.need-lint == 'true'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Setup Python
+        uses: astral-sh/setup-uv@v7
+
+      - name: Lint
+        run: |
+          set -xe
+          make lint/ci
+
+      - name: Fmt
+        run: |
+          set -xe
+          make fmt/ci
+
+  test-lint-passes:
+    name: Testing/Linting CI Passes
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [lint-python, test-python]
+
+    steps:
+      - name: Whether the whole test suite passed
+        uses: re-actors/alls-green@v1.2.2
+        with:
+          allowed-skips: ${{ toJSON(needs) }}
+          jobs: ${{ toJSON(needs) }}
+
+  gen-requirements:
+    name: Generate requirements.txt
+    runs-on: ubuntu-latest
+    needs: [changed]
+    if: needs.changed.outputs.need-requirements-gen == 'true'
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 100
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Python
+        uses: astral-sh/setup-uv@v7
+
+      - name: Gen
+        run: |
+          set -xe
+          make gen
+
+      - name: Get commit details
+        run: |
+          COMMIT_HASH=$(git rev-parse --short HEAD)
+          AUTHOR=$(git log -1 --pretty=format:'%an')
+          AUTHOR_EMAIL=$(git log -1 --pretty=format:'%ae')
+
+          echo "commit_hash=$COMMIT_HASH" >> $GITHUB_ENV
+          echo "author=$AUTHOR" >> $GITHUB_ENV
+          echo "author_email=$AUTHOR_EMAIL" >> $GITHUB_ENV
+
+      - name: Set commit details
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+
+      - name: Commit & Push
+        run: |
+          git fetch origin ${{ github.head_ref || github.ref_name }}
+          if [ -n "$(git status --porcelain *.txt)" ] ; then
+            git add *.txt
+            git commit -m "chore: update requirements.txt files [skip ci]" \
+              -m "Generated requirements.txt files from push ${{ env.commit_hash }} by ${{ env.author }}" \
+              -m "$(echo "" \
+              | git interpret-trailers --only-trailers \
+                  --trailer "Authored-by: github-actions[bot] <github-actions[bot]@users.noreply.github.com>" \
+                  --trailer "Co-authored-by: github-actions[bot] <github-actions[bot]@users.noreply.github.com>" \
+                  --trailer "Co-authored-by: Alex Ng Jun Xiang <tp-ngjxa@a-star.edu.sg>" \
+                  --trailer "Co-authored-by: ${{ env.author }} <${{ env.author_email }}>"
+              )"
+
+            git stash
+            git pull --rebase origin ${{ github.head_ref || github.ref_name }}
+            git stash pop || true
+            git push origin HEAD:${{ github.head_ref || github.ref_name }}
+          else
+            echo "No changes detected, skipping push."
+          fi
+
+  ci-passes:
+    name: CI Passes
+    runs-on: ubuntu-latest
+    if: always()
+    needs: [test-lint-passes, gen-requirements]
+
+    steps:
+      - name: Whether the whole test suite passed
+        uses: re-actors/alls-green@v1.2.2
+        with:
+          allowed-skips: gen-requirements
+          allowed-failures: gen-requirements
+          jobs: ${{ toJSON(needs) }}

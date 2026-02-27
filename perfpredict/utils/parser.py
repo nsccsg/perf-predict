@@ -1,0 +1,71 @@
+import argparse
+from perfpredict.__version__ import __version__
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawTextHelpFormatter
+    )
+
+    parser.add_argument(
+        "-V", "--version", action="version", version="%%(prog)s %s" % __version__
+    )
+
+    # mode: quick or model
+    parser.add_argument(
+        "--mode",
+        dest="mode",
+        help="""(required) Prediction mode ('quick' or 'model')
+            quick: Heuristics-based recommendations
+            model: Regression model-based recommendations
+                        """,
+    )
+
+    # application: vasp, foam, ...
+    parser.add_argument(
+        "--app",
+        dest="app",
+        required=True,
+        help="(required) Application name (e.g. vasp, qe, openfoam)",
+    )
+
+    # input path
+    parser.add_argument(
+        "--input-dir",
+        dest="input_dir",
+        type=str,
+        default="./",
+        help="Input file directory (default: ./)",
+    )
+
+    # Decide whether to print job script to file.
+    parser.add_argument(
+        "--print-job-script",
+        dest="print_job_script",
+        action="store_true",
+        help="Print job script. (default: False)",
+    )
+
+    # project ID
+    parser.add_argument(
+        "-P",
+        dest="project_id",
+        type=str,
+        default="<projectID>",
+        help="Project ID (default: <projectID>)",
+    )
+
+    # read environment setup from a file.
+    parser.add_argument(
+        "--env-file", dest="env_file", type=str, help="File name for environment setup."
+    )
+
+    # debug flag.
+    parser.add_argument(
+        "--debug",
+        dest="debug",
+        action="store_true",
+        help="Output additional statements for debugging purposes. (default: False)",
+    )
+
+    return parser.parse_args()

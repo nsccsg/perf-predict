@@ -1,0 +1,15 @@
+! Par
+KPAR = 4
+NCORE = 8
+
+! electronic
+PREC = Accurate
+ENCUT = 350 
+EDIFF = 1E-7
+ALGO = Fast
+LREAL = Auto
+
+NELM = 10
+LCHARG = .FALSE.
+LWAVE = .FALSE.
+RANDOM_GENERATOR = pcg_32
