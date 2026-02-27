@@ -6,7 +6,7 @@ bibtexparser==1.4.3
     # via pymatgen
 blake3==1.0.8
     # via emmet-core
-boto3==1.42.16
+boto3==1.42.58
     # via mp-api
 botocore==1.42.16
     # via
