@@ -32,7 +32,7 @@ fonttools==4.61.1
     # via matplotlib
 idna==3.11
     # via requests
-jmespath==1.0.1
+jmespath==1.1.0
     # via
     #   boto3
     #   botocore
