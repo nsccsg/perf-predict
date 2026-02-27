@@ -3,7 +3,7 @@
 -e .
 annotated-types==0.7.0
     # via pydantic
-bibtexparser==1.4.3
+bibtexparser==1.4.4
     # via pymatgen
 blake3==1.0.8
     # via emmet-core
