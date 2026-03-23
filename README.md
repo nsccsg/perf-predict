@@ -34,7 +34,7 @@ Using Python 3.10 and above, install PerfPredict as follows:
 ## 1. Install PerfPredict: 
 - `pip` (`venv`)
 ```
-git clone git@github.com:nsccsg/perf-predict.git
+git clone https://github.com/nsccsg/perf-predict.git
 cd perf-predict
 python -m venv .venv
 source ./.venv/bin/activate
@@ -44,13 +44,13 @@ python scripts/run_perfpredict.py -V
 ```
 
 > [!NOTE]  
-> If there's issues with `git clone`, try instead `git clone git@ssh.github.com:nsccsg/perf-predict.git`.
+> If there's issues with `git clone`, try instead `git clone git@github.com:nsccsg/perf-predict.git`.
 
 Not using `uv` yet? Try installing `uv` on your machine, load up a python distribution and give the following a try:
 
 - `uv`
 ```
-git clone git@github.com:nsccsg/perf-predict.git
+git clone https://github.com/nsccsg/perf-predict.git
 cd perf-predict
 uv sync --no-dev --all-groups
 uv run scripts/run_perfpredict.py -V

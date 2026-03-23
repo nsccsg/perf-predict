@@ -404,13 +404,13 @@ class VASPPredict:
         # CPU recommendation
         if self.is_hybrid:
             # Hybrid DFT: Every 100 atoms ~ 4 CPU nodes per k-point
-            if self.num_atoms >= 100:
+            if self.num_atoms >= 25:
                 cpu_nodes = (
-                    math.floor(self.num_atoms / 100) * 4 * self.num_kpoints * scale
+                    math.floor(self.num_atoms / 25) * self.num_kpoints * scale
                 )
                 print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
                 print(
-                    "     (Heuristic: 4 nodes per 100 atoms, per k-point for hybrid DFT)"
+                    "     (Heuristic: 1 nodes per 25 atoms, per k-point for hybrid DFT)"
                 )
             else:
                 cpu_cores = nearest_power_of_2(self.num_atoms) * 4 * scale
@@ -432,15 +432,15 @@ class VASPPredict:
         # GPU recommendation
         if self.is_hybrid:
             # Hybrid DFT: Every 100 atoms ~ 4 A100 cards per k-point
-            if self.num_atoms >= 100:
+            if self.num_atoms >= 25:
                 gpu_cards = (
-                    math.floor(self.num_atoms / 100) * 4 * self.num_kpoints * scale
+                    math.floor(self.num_atoms / 25) * self.num_kpoints * scale
                 )
                 if gpu_cards % 2 == 1 and gpu_cards > 1:
                     gpu_cards -= 1  # Round down to nearest even number.
                 print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
                 print(
-                    "     (Heuristic: 4 A100 cards per 100 atoms, per k-point for hybrid DFT)"
+                    "     (Heuristic: 1 A100 cards per 25 atoms, per k-point for hybrid DFT)"
                 )
             else:
                 print("   - GPU Recommendation:")
