@@ -34,10 +34,7 @@ numpy==2.4.0 ; python_full_version >= '3.11'
     #   scikit-learn
     #   scipy
     #   skops
-<<<<<<< HEAD
-=======
     #   spglib
->>>>>>> be9f7f8 (v1.1.0-beta.1)
 packaging==25.0
     # via
     #   matplotlib
