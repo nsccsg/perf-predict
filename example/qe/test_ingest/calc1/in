@@ -1,0 +1,14 @@
+&control
+    calculation = 'scf'
+/
+&system
+    nat = 2
+    ecutwfc = 30.0
+/
+ATOMIC_POSITIONS alat
+Si 0.0 0.0 0.0
+Si 0.25 0.25 0.25
+CELL_PARAMETERS alat
+1.0 0.0 0.0
+0.0 1.0 0.0
+0.0 0.0 1.0

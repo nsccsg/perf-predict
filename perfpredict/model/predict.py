@@ -6,7 +6,11 @@ import matplotlib.pyplot as plt
 import matplotlib.ticker as ticker
 import math
 
-from perfpredict.utils.model_helpers import get_modelname_vasp, get_vasp_algo
+from perfpredict.utils.model_helpers import (
+    get_modelname_vasp,
+    get_vasp_algo,
+    get_modelname_qe,
+)
 
 
 def plot_ascii(x, y, width=70, height=20, y_range=(0, 120), threshold=80):
@@ -294,4 +298,103 @@ def predict_vasp(args, pred):
     # Print some metadata
     pred.print_metadata()
 
+    return cpu_cores, gpu_cards
+
+
+def predict_qe(args, pred):
+    """Predicts resources for Quantum ESPRESSO using ML models."""
+    feats = pred.get_feats()
+    # Ensure bools are ints
+    for feat in ["is_hybrid", "is_spin_polarized", "has_soc"]:
+        feats[feat] = 1 if feats[feat] else 0
+
+    if args.debug:
+        print(feats)
+
+    cpu_cores, gpu_cards = None, None
+
+    for device in range(2):
+        MODEL_FILE = get_modelname_qe(feats, device)
+        if os.path.exists(MODEL_FILE):
+            model = load(MODEL_FILE)
+        else:
+            print(f"\033[33mWARNING:\033[0m {MODEL_FILE} does not exist.")
+            continue
+
+        if device == 0:
+            proc_range = range(128, 4097, 128)
+            print("---------- CPU predictions ----------")
+        if device == 1:
+            proc_range = [1, 2, 3, 4, 6, 8, 9, 12, 15, 16]
+            print("---------- GPU predictions ----------")
+
+        df_scan = pd.DataFrame([feats] * len(proc_range))
+        df_scan["nproc"] = list(proc_range)
+        df_scan = df_scan[model.feature_names_in_]
+        df_scan["Predicted_Wall_Time"] = model.predict(df_scan)
+
+        if device == 0:
+            try:
+                baseline_row = df_scan[df_scan["nproc"] == 128].iloc[0]
+                baseline_time = baseline_row["Predicted_Wall_Time"]
+                baseline_cost = baseline_time * 128
+            except IndexError:
+                sys.exit(1)
+        elif device == 1:
+            try:
+                baseline_row = df_scan[df_scan["nproc"] == 1].iloc[0]
+                baseline_time = baseline_row["Predicted_Wall_Time"]
+                baseline_cost = baseline_time
+            except IndexError:
+                sys.exit(1)
+
+        df_scan["Efficiency"] = baseline_cost / (
+            df_scan["Predicted_Wall_Time"] * df_scan["nproc"]
+        )
+
+        df_print = df_scan[df_scan["Efficiency"] >= 0.50]
+        print("\n--- Parallel efficiency table ---")
+        print(
+            df_print.to_string(
+                columns=["nproc", "Predicted_Wall_Time", "Efficiency"],
+                formatters={
+                    "Predicted_Wall_Time": "{:,.2f}".format,
+                    "Efficiency": "{:.1%}".format,
+                },
+                index=False,
+            )
+        )
+        print("---------------------------------")
+
+        plot_ascii(df_print["nproc"], df_print["Efficiency"] * 100)
+        plot_png(df_print["nproc"], df_print["Efficiency"] * 100, device)
+
+        valid_configs = df_scan[df_scan["Efficiency"] >= 0.80].sort_values("nproc")
+
+        if not valid_configs.empty:
+            best_config = valid_configs.iloc[-1]
+            MARGINAL_THRESHOLD = 0.05
+
+            if len(valid_configs) >= 2:
+                for i in range(len(valid_configs) - 2, -1, -1):
+                    candidate = valid_configs.iloc[i]
+                    current_time = best_config["Predicted_Wall_Time"]
+                    new_time = candidate["Predicted_Wall_Time"]
+                    speedup_pct = (new_time - current_time) / current_time
+                    if speedup_pct <= MARGINAL_THRESHOLD and speedup_pct >= 0:
+                        best_config = candidate
+
+            if device == 0:
+                print(f"    Predicted optimal CPUs: {int(best_config['nproc'])}")
+                cpu_cores = int(best_config["nproc"])
+            elif device == 1:
+                print(f"    Predicted optimal GPUs: {int(best_config['nproc'])}")
+                gpu_cards = int(best_config["nproc"])
+        else:
+            if device == 0:
+                cpu_cores = 128
+            elif device == 1:
+                gpu_cards = 1
+
+    pred.print_metadata()
     return cpu_cores, gpu_cards

@@ -11,10 +11,10 @@ For demonstration purposes, the POTCAR is truncated to contain only the fields t
 ## 1. Basic run
 ```
 # using pip-based installation
-python ../../../scripts/run_perfpredict.py --mode quick --app vasp --input-dir .
+python ../../../scripts/run_perfpredict.py --mode quick --app vasp --input .
 
 # using uv-based installation
-uv run ../../../scripts/run_perfpredict.py --mode quick --app vasp --input-dir .
+uv run ../../../scripts/run_perfpredict.py --mode quick --app vasp --input .
 ```
 You will get a prediction as per below:
 ```
@@ -63,10 +63,10 @@ Have a look at `env.txt`, which contains some generic modules that will be added
 Now generate a PBS job script with the following. The flag `--print-job-script` outputs the PBS job scripts to files `perfpredict_cpu.pbs` and `perfpredict_gpu.pbs` respectively.
 ```
 # using pip-based installation
-python ../../../scripts/run_perfpredict.py --mode quick --app vasp --input-dir . --env-file env.txt -P MyProject --print-job-script
+python ../../../scripts/run_perfpredict.py --mode quick --app vasp --input . --env-file env.txt -P MyProject --print-job-script
 
 # using uv-based installation
-uv run ../../../scripts/run_perfpredict.py --mode quick --app vasp --input-dir . --env-file env.txt -P MyProject --print-job-script
+uv run ../../../scripts/run_perfpredict.py --mode quick --app vasp --input . --env-file env.txt -P MyProject --print-job-script
 ```
 
 Generated PBS job scripts as below:
@@ -113,10 +113,10 @@ mpirun -np 8 --cpu-bind depth -d $OMP_NUM_THREADS vasp_std
 # Regression model predictions
 ```
 # using pip-based installation
-python ../../../scripts/run_perfpredict.py --mode model --app vasp --input-dir .
+python ../../../scripts/run_perfpredict.py --mode model --app vasp --input .
 
 # using uv-based installation
-uv run ../../../scripts/run_perfpredict.py --mode model --app vasp --input-dir .
+uv run ../../../scripts/run_perfpredict.py --mode model --app vasp --input .
 ```
 To obtain the regression models, please visit the [documentation on regression model distribution](../../../docs/model_huggingface.md) to find out more information.
 

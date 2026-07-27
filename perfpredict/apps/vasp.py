@@ -5,9 +5,11 @@ import numpy as np
 from perfpredict.utils.maths import nearest_power_of_2
 from perfpredict.utils.irrbz import irrbz
 from perfpredict.utils.machine import MachineInfo
+from perfpredict.apps.base import BasePredict
+from perfpredict.model.predict import predict_vasp
 
 
-class VASPPredict:
+class VASPPredict(BasePredict):
     """
     A class to predict computational resources for a VASP calculation.
 
@@ -16,19 +18,25 @@ class VASPPredict:
     for CPU and GPU resources.
     """
 
-    def __init__(self, input_dir="."):
+    def __init__(self, input="."):
         """
         Initializes the VASPPredictor.
 
         Args:
-            input_dir (str): The directory containing VASP input files.
+            input (str): The directory containing VASP input files.
         """
-        self.input_dir = input_dir
+        super().__init__(input)
+        if not os.path.isdir(self.input):
+            raise ValueError(
+                f"Input path '{self.input}' must be a directory for VASP predictions."
+            )
 
-        self.incar_path = os.path.join(input_dir, "INCAR")
-        self.kpoints_path = os.path.join(input_dir, "KPOINTS")
-        self.poscar_path = os.path.join(input_dir, "POSCAR")
-        self.potcar_path = os.path.join(input_dir, "POTCAR")
+        self.input_dir = self.input
+
+        self.incar_path = os.path.join(self.input_dir, "INCAR")
+        self.kpoints_path = os.path.join(self.input_dir, "KPOINTS")
+        self.poscar_path = os.path.join(self.input_dir, "POSCAR")
+        self.potcar_path = os.path.join(self.input_dir, "POTCAR")
 
         # Parsed data
         self.incar_data = {}
@@ -47,6 +55,21 @@ class VASPPredict:
         self.gam_shift = [0, 0, 0]
 
         self._parse_files()
+
+    def predict(self, args):
+        """
+        Predicts resources based on the provided arguments and mode.
+        Returns: (gpu_cards, cpu_nodes, cpu_cores)
+        """
+        if args.mode == "quick":
+            return self.predict_resources()
+        elif args.mode == "model":
+            cpu_cores, gpu_cards = predict_vasp(args, self)
+            return gpu_cards, None, cpu_cores
+        else:
+            raise ValueError(
+                f"Invalid mode: {args.mode}. Valid options are 'quick' and 'model'."
+            )
 
     def _get_vasp_exec(self) -> str:
         if self.has_soc:
@@ -74,10 +97,10 @@ class VASPPredict:
 
         # TODO enhancement: Add more error checking for incorrect input values
         # in the future.
-        self.kpar = int(self.incar_data.get("KPAR", "1").split(" ")[0])
-        self.ncore = int(self.incar_data.get("NCORE", "1").split(" ")[0])
-        self.npar = int(self.incar_data.get("NPAR", "1").split(" ")[0])
-        self.nsim = int(self.incar_data.get("NSIM", "4").split(" ")[0])
+        self.kpar = self._safe_int(self.incar_data.get("KPAR", "1"), 1)
+        self.ncore = self._safe_int(self.incar_data.get("NCORE", "1"), 1)
+        self.npar = self._safe_int(self.incar_data.get("NPAR", "1"), 1)
+        self.nsim = self._safe_int(self.incar_data.get("NSIM", "4"), 4)
         self.algo = self.incar_data.get("ALGO", "Normal").upper().split(" ")[0]
         self.prec = self.incar_data.get("PREC", "Normal").upper().split(" ")[0]
         self.lreal = self.incar_data.get("LREAL", ".FALSE.").split(" ")[0]
@@ -86,10 +109,10 @@ class VASPPredict:
             or self.incar_data.get("LREAL", "False").upper().split(" ")[0] == "TRUE"
         ):
             self.lreal = ".TRUE."
-        self.ismear = int(self.incar_data.get("ISMEAR", "1").split(" ")[0])
+        self.ismear = self._safe_int(self.incar_data.get("ISMEAR", "1"), 1)
 
         # Check for unsupported calculation types
-        self.ivdw = int(self.incar_data.get("IVDW", "0").upper().split(" ")[0])
+        self.ivdw = self._safe_int(self.incar_data.get("IVDW", "0"), 0)
         loptics = self.incar_data.get("LOPTICS", ".FALSE.").upper().split(" ")[0]
         lepsilon = self.incar_data.get("LEPSILON", ".FALSE.").upper().split(" ")[0]
 
@@ -143,21 +166,34 @@ class VASPPredict:
             self.num_kpoints = 1
             # TODO enhancement: Implement automatic k-point generation
         elif mode.startswith("G") or mode.startswith("M"):
-            kmesh = list(map(int, lines[3].strip().split()[0:3]))
-            self.num_kpoints = kmesh[0] * kmesh[1] * kmesh[2]
+            try:
+                kmesh = list(map(int, lines[3].strip().split()[0:3]))
+                self.num_kpoints = kmesh[0] * kmesh[1] * kmesh[2]
+            except (ValueError, IndexError) as err:
+                raise ValueError("Invalid k-mesh format in KPOINTS file.") from err
             if mode.startswith("G"):
                 self.gam_shift = [0, 0, 0]
             else:
                 self.gam_shift = [1, 1, 1]
         elif mode.startswith("L"):
-            k_per_segment = int(lines[1].strip())
-            # Count non-empty lines after the header (first 4 lines)
-            path_lines = [line for line in lines[4:] if line.strip()]
-            # Each segment is defined by a pair of lines (start and end)
-            num_segments = len(path_lines) // 2
-            self.num_kpoints = k_per_segment * num_segments
+            try:
+                k_per_segment = int(lines[1].strip())
+                # Count non-empty lines after the header (first 4 lines)
+                path_lines = [line for line in lines[4:] if line.strip()]
+                # Each segment is defined by a pair of lines (start and end)
+                num_segments = len(path_lines) // 2
+                self.num_kpoints = k_per_segment * num_segments
+            except (ValueError, IndexError) as err:
+                raise ValueError(
+                    "Invalid k-points per segment or path format."
+                ) from err
         else:
-            self.num_kpoints = int(lines[1].strip())
+            try:
+                self.num_kpoints = int(lines[1].strip())
+            except (ValueError, IndexError) as err:
+                raise ValueError(
+                    "Invalid manual k-point count in KPOINTS file."
+                ) from err
 
         if mode.startswith("G") or mode.startswith("M"):
             return kmesh
@@ -177,10 +213,13 @@ class VASPPredict:
                 f"POSCAR file not found at {self.poscar_path}"
             ) from exc
 
-        scaling_factor = float(lines[1].strip()[0])
-        lattice = np.array(
-            [list(map(float, line.strip().split()[0:3])) for line in lines[2:5]]
-        )
+        scaling_factor = self._safe_float(lines[1].strip()[0], 1.0)
+        try:
+            lattice = np.array(
+                [list(map(float, line.strip().split()[0:3])) for line in lines[2:5]]
+            )
+        except (ValueError, IndexError) as err:
+            raise ValueError("Invalid lattice parameters in POSCAR.") from err
         lattice *= scaling_factor
 
         cross_product = [
@@ -200,14 +239,27 @@ class VASPPredict:
             pass
 
         element_symbols = lines[atom_counts_line - 1].strip().split()
-        atom_counts = list(map(int, lines[atom_counts_line].strip().split()))
+        try:
+            atom_counts = list(map(int, lines[atom_counts_line].strip().split()))
+        except (ValueError, IndexError) as err:
+            raise ValueError("Invalid atom counts in POSCAR.") from err
         self.num_atoms = sum(atom_counts)
 
         coord_line_num = atom_counts_line + 1
-        coord_type_line = lines[coord_line_num].strip()
+        try:
+            coord_type_line = lines[coord_line_num].strip()
+        except IndexError as err:
+            raise ValueError(
+                "POSCAR file ends prematurely before coordinate type."
+            ) from err
         if coord_type_line.upper().startswith("S"):  # selective dynamics
             coord_line_num = atom_counts_line + 2
-            coord_type_line = lines[coord_line_num].strip()
+            try:
+                coord_type_line = lines[coord_line_num].strip()
+            except IndexError as err:
+                raise ValueError(
+                    "POSCAR file ends prematurely after selective dynamics flag."
+                ) from err
         is_direct = coord_type_line.upper().startswith("D")
 
         pos, num = [], []
@@ -216,7 +268,12 @@ class VASPPredict:
         for symbol, count in zip(element_symbols, atom_counts, strict=True):
             for _i in range(count):
                 line_index = start_coord_line + current_atom_index
-                coords = list(map(float, lines[line_index].strip().split()[:3]))
+                try:
+                    coords = list(map(float, lines[line_index].strip().split()[:3]))
+                except (ValueError, IndexError) as err:
+                    raise ValueError(
+                        f"Invalid coordinates at line {line_index + 1} in POSCAR."
+                    ) from err
                 pos.append(coords)
                 num.append(element_symbols.index(symbol) + 1)
                 current_atom_index += 1
@@ -234,12 +291,19 @@ class VASPPredict:
                 f"POTCAR file not found at {self.potcar_path}"
             ) from exc
 
-        zval_values = [
-            float(val) for val in re.findall(r"ZVAL\s*=\s*([\d\.]+)", potcar_content)
-        ]
-        enmax_values = [
-            float(val) for val in re.findall(r"ENMAX\s*=\s*([\d\.]+)", potcar_content)
-        ]
+        zval_values = []
+        for val in re.findall(r"ZVAL\s*=\s*([\d\.]+)", potcar_content):
+            try:
+                zval_values.append(float(val))
+            except ValueError as err:
+                raise ValueError(f"Invalid ZVAL value '{val}' in POTCAR.") from err
+
+        enmax_values = []
+        for val in re.findall(r"ENMAX\s*=\s*([\d\.]+)", potcar_content):
+            try:
+                enmax_values.append(float(val))
+            except ValueError as err:
+                raise ValueError(f"Invalid ENMAX value '{val}' in POTCAR.") from err
 
         if enmax_values:
             self.max_enmax = max(enmax_values)
@@ -252,7 +316,10 @@ class VASPPredict:
         )
 
         # NELECT in INCAR overrides POTCAR calculation
-        self.num_electrons = float(self.incar_data.get("NELECT", total_electrons))
+        try:
+            self.num_electrons = float(self.incar_data.get("NELECT", total_electrons))
+        except (ValueError, TypeError):
+            self.num_electrons = total_electrons
 
         return (lattice, np.array(pos), np.array(num))
 
@@ -405,9 +472,7 @@ class VASPPredict:
         if self.is_hybrid:
             # Hybrid DFT: Every 100 atoms ~ 4 CPU nodes per k-point
             if self.num_atoms >= 25:
-                cpu_nodes = (
-                    math.floor(self.num_atoms / 25) * self.num_kpoints * scale
-                )
+                cpu_nodes = math.floor(self.num_atoms / 25) * self.num_kpoints * scale
                 print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
                 print(
                     "     (Heuristic: 1 nodes per 25 atoms, per k-point for hybrid DFT)"
@@ -433,9 +498,7 @@ class VASPPredict:
         if self.is_hybrid:
             # Hybrid DFT: Every 100 atoms ~ 4 A100 cards per k-point
             if self.num_atoms >= 25:
-                gpu_cards = (
-                    math.floor(self.num_atoms / 25) * self.num_kpoints * scale
-                )
+                gpu_cards = math.floor(self.num_atoms / 25) * self.num_kpoints * scale
                 if gpu_cards % 2 == 1 and gpu_cards > 1:
                     gpu_cards -= 1  # Round down to nearest even number.
                 print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
@@ -453,17 +516,20 @@ class VASPPredict:
                 gpu_cards = (
                     math.floor(self.num_atoms / 200.0) * self.num_kpoints * scale
                 )
-                if gpu_cards % 2 == 1 and gpu_cards > 1:
-                    gpu_cards -= 1  # Round down to nearest even number.
-                print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
-                print(
-                    "     (Heuristic: 1 A100 card per 200 atoms, per k-point for regular DFT)"
-                )
+            elif self.num_atoms < 200 and self.num_atoms >= 100:
+                gpu_cards = 1 * self.num_kpoints * scale
             else:
                 print("   - GPU Recommendation:")
                 print(
-                    "     Your system has less than 200 atoms. It may not utilise GPUs efficiently."
+                    "     Your system has less than 100 atoms. It may not utilise GPUs efficiently."
                 )
+
+            if gpu_cards % 2 == 1 and gpu_cards > 1:
+                gpu_cards -= 1  # Round down to nearest even number.
+            print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
+            print(
+                "     (Heuristic: 1 A100 card per 200 atoms, per k-point for regular DFT)"
+            )
 
         #    # Memory recommendation
         #     if self.num_g_vectors > 0 and self.num_electrons > 0:

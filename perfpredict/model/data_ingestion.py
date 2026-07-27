@@ -85,11 +85,58 @@ def parse_outcar(filepath="OUTCAR"):
         return None, None, None, None, None, None
 
 
+def parse_qe_output(filepath):
+    """
+    Parses a Quantum ESPRESSO output file for processor count and timing information.
+    """
+    procs, loop_time = None, None
+    is_gpu = 0
+
+    try:
+        with open(filepath, "r") as f:
+            content = f.read()
+
+            # Processor count
+            proc_match = re.search(
+                r"running on\s+(\d+)\s+processor cores", content, re.I
+            )
+            if proc_match:
+                procs = proc_match.group(1)
+            else:
+                # Fallback to MPI processes * threads
+                mpi_match = re.search(
+                    r"Number of MPI processes:\s+(\d+)", content, re.I
+                )
+                thr_match = re.search(r"Threads/MPI process:\s+(\d+)", content, re.I)
+                if mpi_match and thr_match:
+                    procs = str(int(mpi_match.group(1)) * int(thr_match.group(1)))
+
+            # Timing information for the core 'electrons' part
+            # Example: electrons    :    268.21s CPU    298.10s WALL (       1 calls)
+            time_match = re.search(
+                r"electrons\s*:\s*[\d.]+s\s+CPU\s+([\d.]+)s\s+WALL\s*\(\s*(\d+)\s*calls\)",
+                content,
+                re.I,
+            )
+            if time_match:
+                wall_time = float(time_match.group(1))
+                num_calls = int(time_match.group(2))
+                if num_calls > 0:
+                    loop_time = wall_time / num_calls
+
+            if "GPU acceleration is ACTIVE" in content or "cuda" in content.lower():
+                is_gpu = 1
+    except Exception as e:
+        logging.error(f"Error parsing QE output {filepath}: {e}")
+
+    return procs, loop_time, is_gpu
+
+
 def parse_vasp_directory(calc_dir):
     """Parses a single VASP directory for features and target."""
     try:
         outcar = os.path.join(calc_dir, "OUTCAR")
-        feats = VASPPredict(input_dir=calc_dir).get_feats()
+        feats = VASPPredict(input=calc_dir).get_feats()
         nproc, threads, nodes, loop_time, is_gpu, force_stress_time = parse_outcar(
             outcar
         )
@@ -104,6 +151,52 @@ def parse_vasp_directory(calc_dir):
             "is_gpu": is_gpu,
             "loop_time": loop_time,
             "force_stress_time": force_stress_time,
+        }
+        feats.update(out_feats)
+        return feats
+
+    except Exception as e:
+        logging.error(f"Failed to parse {calc_dir}: {e}")
+        return None
+
+
+def parse_qe_directory(calc_dir):
+    """Parses a single QE directory for features and target."""
+    try:
+        output_file = None
+        for f in os.listdir(calc_dir):
+            if f.endswith(".out"):
+                output_file = os.path.join(calc_dir, f)
+                break
+
+        if not output_file:
+            logging.warning(f"No .out file found in: {calc_dir}")
+            return None
+
+        from perfpredict.apps.qe import QEPredict
+
+        # Find an input file in the directory to pass to QEPredict
+        input_file = None
+        for f in os.listdir(calc_dir):
+            if f.endswith(".in") or f == "in":
+                input_file = os.path.join(calc_dir, f)
+                break
+
+        if not input_file:
+            logging.warning(f"No input file found in: {calc_dir}")
+            return None
+
+        feats = QEPredict(input=input_file).get_feats()
+        procs, loop_time, is_gpu = parse_qe_output(output_file)
+
+        if loop_time is None:
+            logging.warning(f"Could not find timing info in: {output_file}")
+            return None
+
+        out_feats = {
+            "nproc": procs,
+            "loop_time": loop_time,
+            "is_gpu": is_gpu,
         }
         feats.update(out_feats)
         return feats
@@ -130,6 +223,11 @@ def ingest_data():
                 if data_point:
                     data_point.update(res)
                     all_data.append(data_point)
+            elif args.app == "qe":
+                data_point = parse_qe_directory(calc_dir)
+                if data_point:
+                    data_point.update(res)
+                    all_data.append(data_point)
 
     df = pd.DataFrame(all_data)
 
@@ -147,5 +245,16 @@ def ingest_data():
         df.loc[df["algo"] == "SUBROT", "algo"] = 7
         df.loc[df["algo"] == "EIGENVAL", "algo"] = 8
         df.loc[df["algo"] == "NONE", "algo"] = 9
-
         df.to_csv("vasp_training_data.csv", mode="a+", index=False)
+
+    elif args.app == "qe":
+        if not df.empty:
+            feats_to_bool = ["is_hybrid", "is_spin_polarized", "has_soc"]
+            for feat in feats_to_bool:
+                if feat in df.columns:
+                    df[feat] = (df[feat]).astype(int)
+            df.to_csv("qe_training_data.csv", index=False)
+        else:
+            logging.warning("No QE data points were successfully ingested.")
+
+    return

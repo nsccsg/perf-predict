@@ -66,12 +66,12 @@ Load up a VASP input set (INCAR, KPOINTS, POSCAR, POTCAR) in a directory, then r
 
 - Using heuristics-based recommendations:
 ```
-python scripts/run_perfpredict.py --mode quick --app vasp --input-dir /path/to/inputs
+python scripts/run_perfpredict.py --mode quick --app vasp --input /path/to/inputs
 ```
 
 - Using regression model predictions:
 ```
-python scripts/run_perfpredict.py --mode model --app vasp --input-dir /path/to/inputs
+python scripts/run_perfpredict.py --mode model --app vasp --input /path/to/inputs
 ```
 
 Model weights from trained regression models are distributed separately. See [documentation on regression model distribution](docs/model_huggingface.md) for more information.
@@ -87,7 +87,7 @@ Contributing your job metadata allows for PerfPredict to have better trained mod
 
 - Run data ingestion script
 ```
-python scripts/run_dataingestion.py --app vasp --input-dir ./dir/to/input/files
+python scripts/run_dataingestion.py --app vasp --input /dir/to/input/files
 ```
 - Share the csv file generated with your NSCC Singapore point of contact
 

@@ -31,11 +31,11 @@ def parse_args():
 
     # input path
     parser.add_argument(
-        "--input-dir",
-        dest="input_dir",
+        "--input",
+        dest="input",
         type=str,
         default="./",
-        help="Input file directory (default: ./)",
+        help="Input file or directory (default: ./)",
     )
 
     # Decide whether to print job script to file.

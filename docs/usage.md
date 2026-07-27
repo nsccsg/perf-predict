@@ -48,7 +48,7 @@ export PATH=/home/myvasp/bin:${PATH}
 
 Upon loading this file in PerfPredict, the output PBS job script is as follows:
 ```bash
-$ python scripts/run_perfpredict.py --mode quick --app vasp --input-dir /input/dir --env-file env.txt
+$ python scripts/run_perfpredict.py --mode quick --app vasp --input /input/dir --env-file env.txt
 
 ... [output truncated]
 

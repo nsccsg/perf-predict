@@ -18,7 +18,7 @@ def write_wrapper(inp, outdir, optim_kpar):
     value.
     """
     inp.write_input(outdir)
-    pred = VASPPredict(input_dir=outdir)
+    pred = VASPPredict(input=outdir)
     with open(f"{outdir}/INCAR", "a") as f2:
         if optim_kpar is True:
             f2.write(f"KPAR = {int(pred.num_kpoints)}")

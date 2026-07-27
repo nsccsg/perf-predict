@@ -3,7 +3,7 @@ Contributing your job metadata allows for `perf-predict` to have better trained 
 
 - Run data ingestion script
 ```
-python scripts/run_dataingestion.py --app vasp --input-dir ./dir/to/input/files
+python scripts/run_dataingestion.py --app vasp --input ./dir/to/input/files
 ```
 - Share the csv file generated with your NSCC point of contact
 

@@ -23,7 +23,7 @@ Based on our benchmarks, we provide some “rules-of-thumb” below to estimate 
 
 Sample usage for VASP and output given below. 
 ```
-$ python scripts/run_perfpredict.py --mode quick --app vasp --input-dir ./dir/to/input/files
+$ python scripts/run_perfpredict.py --mode quick --app vasp --input ./dir/to/input/files
 
  -------- Dataset size --------
 
@@ -93,7 +93,7 @@ A parallel efficiency curve is generated in ASCII and `.png` format to aid the u
 
 Sample usage for VASP and output given below. 
 ```
-python scripts/run_perfpredict.py --mode model --app vasp --input-dir ./dir/to/input/files
+python scripts/run_perfpredict.py --mode model --app vasp --input ./dir/to/input/files
 
 --- Parallel efficiency table ---
 

@@ -1,27 +1,31 @@
 from perfpredict.utils.parser import parse_args
 from perfpredict.apps.vasp import VASPPredict
+from perfpredict.apps.qe import QEPredict
+from perfpredict.apps.gromacs import GromacsPredict
 from perfpredict.utils.pbs import PbsScriptGenerator
-from perfpredict.model.predict import predict_vasp
+
+PREDICTOR_MAP = {
+    "vasp": VASPPredict,
+    "qe": QEPredict,
+    "gromacs": GromacsPredict,
+}
 
 
 def main():
     args = parse_args()
 
-    if args.mode != "quick" and args.mode != "model":
-        raise Exception("Invalid input for --mode. Valid options: 'quick' or 'model'.")
+    if args.mode not in ["quick", "model"]:
+        raise ValueError("Invalid input for --mode. Valid options: 'quick' or 'model'.")
 
-    if args.app == "vasp":
-        pred = VASPPredict(input_dir=args.input_dir)
+    predictor_cls = PREDICTOR_MAP.get(args.app)
+    if not predictor_cls:
+        raise ValueError(f"Unsupported application: {args.app}")
 
-    if args.mode == "quick":
-        gpu_cards, cpu_nodes, cpu_cores = pred.predict_resources()
-    elif args.mode == "model":
-        if args.app == "vasp":
-            # for now no GPU prediction.
-            gpu_cards, cpu_nodes = None, None
-            cpu_cores, gpu_cards = predict_vasp(
-                args, pred
-            )  # to generalise predict process.
+    pred = predictor_cls(input=args.input)
+    gpu_cards, cpu_nodes, cpu_cores = pred.predict(args)
+
+    if gpu_cards is None and cpu_nodes is None and cpu_cores is None:
+        return
 
     cmd_cpu, cmd_gpu = pred.get_cmd(
         gpu_cards=gpu_cards, cpu_nodes=cpu_nodes, cpu_cores=cpu_cores
@@ -39,12 +43,11 @@ def main():
     ).generate_script()
 
     if args.print_job_script:
-        if cpu_script is not None:
-            with open("perfpredict_cpu.pbs", "w") as f:
-                for line in cpu_script:
-                    f.write(line + "\n")
-
-        if gpu_script is not None:
-            with open("perfpredict_gpu.pbs", "w") as f:
-                for line in gpu_script:
-                    f.write(line + "\n")
+        scripts = {
+            "perfpredict_cpu.pbs": cpu_script,
+            "perfpredict_gpu.pbs": gpu_script,
+        }
+        for filename, script in scripts.items():
+            if script:
+                with open(filename, "w") as f:
+                    f.write("\n".join(script) + "\n")

@@ -24,6 +24,7 @@ numpy==2.2.6 ; python_full_version < '3.11'
     #   scikit-learn
     #   scipy
     #   skops
+    #   spglib
 numpy==2.4.0 ; python_full_version >= '3.11'
     # via
     #   contourpy
@@ -33,6 +34,10 @@ numpy==2.4.0 ; python_full_version >= '3.11'
     #   scikit-learn
     #   scipy
     #   skops
+<<<<<<< HEAD
+=======
+    #   spglib
+>>>>>>> be9f7f8 (v1.1.0-beta.1)
 packaging==25.0
     # via
     #   matplotlib
@@ -71,8 +76,12 @@ six==1.17.0
     # via python-dateutil
 skops==0.13.0
     # via perf-predict
+spglib==2.7.0
+    # via perf-predict
 threadpoolctl==3.6.0
     # via scikit-learn
+typing-extensions==4.15.0 ; python_full_version < '3.13'
+    # via spglib
 tzdata==2025.3
     # via pandas
 wcwidth==0.2.14
