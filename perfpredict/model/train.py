@@ -88,8 +88,8 @@ def train_qe(args):
         "N_e",
         "N_k",
         "N_g",
+        "npools",
         "nproc",
-        "ecutwfc",
     ]
     targets = "loop_time"
 

@@ -44,6 +44,7 @@ class QEPredict(BasePredict):
         self.atom_species = []
 
         self.input_file = self._resolve_input_file()
+        self.pseudo_dir = None
 
         if self.input_file:
             self._parse_files()
@@ -132,12 +133,18 @@ class QEPredict(BasePredict):
             # This is a simple heuristic to identify pw.x. If it's not one of these, it might be PP or PH.
             pass
 
+        # Resolve pseudo_dir relative to the QE input directory
         pseudo_dir = self.input_data.get("pseudo_dir", "")
 
-        if pseudo_dir.startswith("./"):
-            pseudo_dir = os.path.join(self.input, pseudo_dir[2:])
+        if pseudo_dir:
+            pseudo_dir = pseudo_dir.strip().strip("'\"")
 
-        self.pseudo_dir = os.path.normpath(pseudo_dir)
+            if os.path.isabs(pseudo_dir):
+                self.pseudo_dir = os.path.normpath(pseudo_dir)
+            else:
+                self.pseudo_dir = os.path.normpath(os.path.join(self.input, pseudo_dir))
+        else:
+            self.pseudo_dir = self.input
 
         if system_block:
             self._parse_namelist_block(system_block.group(1))
@@ -413,7 +420,10 @@ class QEPredict(BasePredict):
 
     def _get_valence_from_pp(self, pp_file):
         """Extract z_valence from modern and legacy UPF pseudopotentials."""
-        pp_path = os.path.join(self.pseudo_dir, pp_file)
+        pseudo_dir = getattr(self, "pseudo_dir", None)
+        if not pseudo_dir:
+            pseudo_dir = getattr(self, "input", ".")
+        pp_path = os.path.join(pseudo_dir, pp_file)
 
         try:
             with open(pp_path, "r") as f:

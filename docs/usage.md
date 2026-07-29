@@ -3,6 +3,7 @@ Based on the input, `perf-predict` provides a recommendation of the resources to
 
 Navigate to the pages below for usage instructions for various applications.
 - [VASP](apps/vasp.md)
+- [Quantum ESPRESSO](apps/qe.md)
 
 # Automatic generation of PBS job scripts
 PerfPredict will automatically generate PBS job scripts for CPU execution and GPU execution. GPU job scripts will only be generated if the job is deemed to run efficiently on GPUs.

@@ -34,3 +34,12 @@ pmg = [
     "pymatgen>=2025.2.18",
     {include-group = "vasp"},
 ]
+
+[project.optional-dependencies]
+agent = [
+    "mcp>=1.27,<2",
+]
+
+[project.scripts]
+perfpredict-mcp = "perfpredict.agent.perfpredict_mcp_server:main"
+nscc-scheduler-mcp = "perfpredict.agent.scheduler_mcp_server:main"

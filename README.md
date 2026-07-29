@@ -16,6 +16,7 @@ PerfPredict is developed by [National Supercomputing Centre (NSCC) Singapore](ht
 
 - [Features](#features)
 - [Quick start](#quick-start)
+- [MCP server integration](#mcp-server-integration)
 - [Documentation](#documentation)
 - [Contributions](#contributions)
 
@@ -24,9 +25,13 @@ PerfPredict is developed by [National Supercomputing Centre (NSCC) Singapore](ht
   - VASP
     - Heuristics-based recommendations
     - Regression model-based recommendations
+  - Quantum ESPRESSO
+    - Heuristics-based recommendations
+    - ML-based scaling recommendations
 - Scripts for generating strong scaling tests:
   - VASP
 - Automatic generation of PBS job scripts
+- AI Agent Integration (MCP Support)
 
 # Quick start
 Using Python 3.10 and above, install PerfPredict as follows:
@@ -74,9 +79,22 @@ python scripts/run_perfpredict.py --mode quick --app vasp --input /path/to/input
 python scripts/run_perfpredict.py --mode model --app vasp --input /path/to/inputs
 ```
 
+For Quantum ESPRESSO (QE):
+- Using heuristics-based recommendations:
+```
+python scripts/run_perfpredict.py --mode quick --app qe --input /path/to/inputs
+```
+- Using ML-based scaling predictions:
+```
+python scripts/run_perfpredict.py --mode model --app qe --input /path/to/inputs
+```
+
 Model weights from trained regression models are distributed separately. See [documentation on regression model distribution](docs/model_huggingface.md) for more information.
 
 An [example test case](example/vasp/1_grir443/) is provided to illustrate the functionalities of PerfPredict.
+
+# MCP server integration
+PerfPredict now supports the [Model Context Protocol (MCP)](https://modelcontextprotocol.io), allowing AI agents to automate resource prediction and job script generation. See the [MCP Server Integration guide](docs/mcp.md) for setup instructions.
 
 # Documentation
 More documentation can be found in [docs](docs/PerfPredict.md).
