@@ -14,6 +14,7 @@ PerfPredict also provides MCP (Model Context Protocol) servers, enabling AI agen
 - [Usage](usage.md)
 	- [VASP](apps/vasp.md)
 	- [Quantum ESPRESSO](apps/qe.md)
+- [Site Adaptation](adaptation.md)
 - [MCP Server Integration](mcp.md)
 - [Contributing](contributing.md)
 - [Limitations and wishlist](limitations_wishlist.md)

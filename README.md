@@ -99,6 +99,8 @@ PerfPredict now supports the [Model Context Protocol (MCP)](https://modelcontext
 # Documentation
 More documentation can be found in [docs](docs/PerfPredict.md).
 
+For developers looking to port PerfPredict to a new HPC site, see the [Site Adaptation Guide](docs/adaptation.md).
+
 # Contributions
 ## Contributing job metadata
 Contributing your job metadata allows for PerfPredict to have better trained models, enabling better function for users! Follow the steps below to generate and share the metadata with us. 
