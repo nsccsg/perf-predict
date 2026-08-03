@@ -38,7 +38,7 @@ jmespath==1.0.1
     #   botocore
 joblib==1.5.3
     # via pymatgen
-kiwisolver==1.5.0
+kiwisolver==1.4.9
     # via matplotlib
 latexcodec==3.0.1
     # via pybtex
@@ -137,7 +137,7 @@ requests==2.32.5
     #   mp-api
     #   pymatgen
     #   pymatgen-io-validation
-ruamel-yaml==0.19.1
+ruamel-yaml==0.18.17
     # via
     #   monty
     #   pymatgen
@@ -157,11 +157,11 @@ spglib==2.7.0
     # via pymatgen
 sympy==1.14.0
     # via pymatgen
-tabulate==0.10.0
+tabulate==0.9.0
     # via pymatgen
 tqdm==4.67.1
     # via pymatgen
-typing-extensions==4.16.0
+typing-extensions==4.15.0
     # via
     #   blake3
     #   emmet-core
