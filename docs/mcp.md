@@ -71,7 +71,7 @@ claude mcp add --transport stdio nscc-scheduler -- \
 ## Sample Prompts
 VASP:
 ```
-Generate a PBS script for the VASP input in ./vasp_case.
+Generate a PBS script for the VASP input in ./example/vasp/1_grir443.
 Use project ID 12001234.
 Use the resources recommended by PerfPredict.
 Walltime should be 4 hours.

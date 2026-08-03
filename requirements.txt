@@ -11,7 +11,7 @@ fonttools==4.61.1
     # via matplotlib
 joblib==1.5.3
     # via scikit-learn
-kiwisolver==1.4.9
+kiwisolver==1.5.0
     # via matplotlib
 matplotlib==3.10.8
     # via perf-predict

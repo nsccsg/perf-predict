@@ -2,9 +2,9 @@ import re
 import math
 import os
 import numpy as np
-from perfpredict.utils.maths import nearest_power_of_2
 from perfpredict.utils.irrbz import irrbz
 from perfpredict.utils.machine import MachineInfo
+from perfpredict.utils.heuristics import HeuristicsManager
 from perfpredict.apps.base import BasePredict
 from perfpredict.model.predict import predict_vasp
 
@@ -458,96 +458,30 @@ class VASPPredict(BasePredict):
         self.print_metadata()
         self._print_warnings()
 
-        # Scaling factor. Compared to without spin, SOC about 4x more expensive.
-        # Spin-polarised about 2x more expensive.
-        scale = 1
-        if self.has_soc:
-            scale = 2
-        elif self.is_spin_polarized:
-            scale = 1
+        # Get resource recommendations from the HeuristicsManager
+        hm = HeuristicsManager(site_id=MachineInfo().machine)
+        gpu_cards, cpu_nodes, cpu_cores, desc = hm.predict_resources(
+            self.num_atoms, self.num_kpoints, self.is_hybrid, self.has_soc
+        )
 
         print("******************************************************************")
         print("\n>>> Resource recommendations:")
+
         # CPU recommendation
-        if self.is_hybrid:
-            # Hybrid DFT: Every 100 atoms ~ 4 CPU nodes per k-point
-            if self.num_atoms >= 25:
-                cpu_nodes = math.floor(self.num_atoms / 25) * self.num_kpoints * scale
-                print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
-                print(
-                    "     (Heuristic: 1 nodes per 25 atoms, per k-point for hybrid DFT)"
-                )
-            else:
-                cpu_cores = nearest_power_of_2(self.num_atoms) * 4 * scale
-                print(f"   - CPU Recommendation: {int(cpu_cores)} CPU core(s).")
-        else:
-            # Regular DFT: Every 100 atoms ~ 1 CPU node per k-point
-            if self.num_atoms >= 100:
-                cpu_nodes = (
-                    math.floor(self.num_atoms / 100.0) * self.num_kpoints * scale
-                )
-                print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
-                print(
-                    "     (Heuristic: 1 node per 100 atoms, per k-point for regular DFT)"
-                )
-            else:
-                cpu_cores = nearest_power_of_2(self.num_atoms) * scale
-                print(f"   - CPU Recommendation: {int(cpu_cores)} CPU core(s).")
+        if cpu_nodes is not None:
+            print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
+            print(f"     ({desc.get('cpu')})")
+        elif cpu_cores is not None:
+            print(f"   - CPU Recommendation: {int(cpu_cores)} CPU core(s).")
+            print(f"     ({desc.get('cpu')})")
 
         # GPU recommendation
-        if self.is_hybrid:
-            # Hybrid DFT: Every 100 atoms ~ 4 A100 cards per k-point
-            if self.num_atoms >= 25:
-                gpu_cards = math.floor(self.num_atoms / 25) * self.num_kpoints * scale
-                if gpu_cards % 2 == 1 and gpu_cards > 1:
-                    gpu_cards -= 1  # Round down to nearest even number.
-                print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
-                print(
-                    "     (Heuristic: 1 A100 cards per 25 atoms, per k-point for hybrid DFT)"
-                )
-            else:
-                print("   - GPU Recommendation:")
-                print(
-                    "     Your system has less than 25 atoms. It may not utilise GPUs efficiently."
-                )
-        else:
-            # Regular DFT: Every 200 atoms ~ 1 A100 card per k-point
-            if self.num_atoms >= 200:
-                gpu_cards = (
-                    math.floor(self.num_atoms / 200.0) * self.num_kpoints * scale
-                )
-            elif self.num_atoms < 200 and self.num_atoms >= 100:
-                gpu_cards = 1 * self.num_kpoints * scale
-            else:
-                print("   - GPU Recommendation:")
-                print(
-                    "     Your system has less than 100 atoms. It may not utilise GPUs efficiently."
-                )
-
-            if gpu_cards % 2 == 1 and gpu_cards > 1:
-                gpu_cards -= 1  # Round down to nearest even number.
-            print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
-            print(
-                "     (Heuristic: 1 A100 card per 200 atoms, per k-point for regular DFT)"
-            )
-
-        #    # Memory recommendation
-        #     if self.num_g_vectors > 0 and self.num_electrons > 0:
-        #         # Estimate number of bands (VASP default is often NELECT/2 + NIONS/2)
-        #         num_bands_est = (self.num_electrons / 2) + (self.num_atoms / 2)
-
-        #         # Memory for wavefunctions (dominant term) in bytes
-        #         # Formula: N_g * N_b * N_k * 16 (complex double) * mem_factor
-        #         wavefunc_mem_bytes = self.num_g_vectors * num_bands_est * self.num_kpoints * 16 * scale
-
-        #         # Add a 30% buffer for other data like charge density, projectors, etc.
-        #         total_mem_bytes = wavefunc_mem_bytes * 1.3
-        #         total_mem_gb = total_mem_bytes / (1024**3)
-
-        #         print(f"   - Memory estimate: ~{total_mem_gb:.2f} GB.")
-        #         print("     (Based on estimated wavefunction size + 30% buffer.)")
-        #     else:
-        #         print("   - Memory Recommendation: Cannot estimate memory without G-vectors and electron count.")
+        if "gpu_warn" in desc:
+            print("   - GPU Recommendation:")
+            print(f"     {desc['gpu_warn']}")
+        elif gpu_cards is not None:
+            print(f"   - GPU Recommendation: {int(gpu_cards)} card(s).")
+            print(f"     ({desc.get('gpu')})")
 
         print("\n******************************************************************")
         print("")

@@ -17,7 +17,7 @@ pygments==2.19.2
 pytest==9.0.2
     # via pytest-benchmark
 pytest-benchmark==5.2.3
-ruff==0.15.2
+ruff==0.16.0
 tomli==2.3.0 ; python_full_version < '3.11'
     # via pytest
 typing-extensions==4.15.0 ; python_full_version < '3.11'

@@ -2,9 +2,9 @@ import re
 import math
 import os
 import numpy as np
-from perfpredict.utils.maths import nearest_power_of_2
 from perfpredict.utils.irrbz import irrbz
 from perfpredict.utils.machine import MachineInfo
+from perfpredict.utils.heuristics import HeuristicsManager
 from perfpredict.apps.base import BasePredict
 from perfpredict.model.predict import predict_qe
 
@@ -511,49 +511,30 @@ class QEPredict(BasePredict):
         gpu_cards, cpu_nodes, cpu_cores = None, None, None
         self.print_metadata()
 
-        scale = 1
-        if self.has_soc:
-            scale = 2
-        elif self.is_spin_polarized:
-            scale = 1
+        # Get resource recommendations from the HeuristicsManager
+        hm = HeuristicsManager(site_id=MachineInfo().machine)
+        gpu_cards, cpu_nodes, cpu_cores, desc = hm.predict_resources(
+            self.num_atoms, self.num_kpoints, self.is_hybrid, self.has_soc
+        )
 
         print("******************************************************************")
         print("\n>>> Resource recommendations:")
 
-        # QE Heuristics (Simplified approximation of VASP rules)
-        if self.is_hybrid:
-            if self.num_atoms >= 25:
-                cpu_nodes = math.floor(self.num_atoms / 25) * self.num_kpoints * scale
-                print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
-            else:
-                cpu_cores = nearest_power_of_2(self.num_atoms) * 4 * scale
-                print(f"   - CPU Recommendation: {int(cpu_cores)} CPU core(s).")
-        else:
-            if self.num_atoms >= 100:
-                cpu_nodes = (
-                    math.floor(self.num_atoms / 100.0) * self.num_kpoints * scale
-                )
-                print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
-            else:
-                cpu_cores = nearest_power_of_2(self.num_atoms) * scale
-                print(f"   - CPU Recommendation: {int(cpu_cores)} CPU core(s).")
+        # CPU recommendation
+        if cpu_nodes is not None:
+            print(f"   - CPU Recommendation: {int(cpu_nodes)} CPU node(s).")
+            print(f"     ({desc.get('cpu')})")
+        elif cpu_cores is not None:
+            print(f"   - CPU Recommendation: {int(cpu_cores)} CPU core(s).")
+            print(f"     ({desc.get('cpu')})")
 
-        if self.is_hybrid:
-            if self.num_atoms >= 25:
-                gpu_cards = math.floor(self.num_atoms / 25) * self.num_kpoints * scale
-                if gpu_cards % 2 == 1 and gpu_cards > 1:
-                    gpu_cards -= 1
-                print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
-        else:
-            if self.num_atoms >= 200:
-                gpu_cards = (
-                    math.floor(self.num_atoms / 200.0) * self.num_kpoints * scale
-                )
-            elif self.num_atoms < 200 and self.num_atoms >= 100:
-                gpu_cards = 1 * self.num_kpoints * scale
-            if gpu_cards % 2 == 1 and gpu_cards > 1:
-                gpu_cards -= 1
-            print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
+        # GPU recommendation
+        if "gpu_warn" in desc:
+            print("   - GPU Recommendation:")
+            print(f"     {desc['gpu_warn']}")
+        elif gpu_cards is not None:
+            print(f"   - GPU Recommendation: {int(gpu_cards)} card(s).")
+            print(f"     ({desc.get('gpu')})")
 
         print("\n******************************************************************")
         print("")

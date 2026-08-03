@@ -1,36 +1,71 @@
-# Site Adaptation Guide
+# Adaptation Guide
 
-PerfPredict is designed to be portable across different High Performance Computing (HPC) sites. While it is currently developed for NSCC Singapore's ASPIRE 2A system, it can be adapted to other clusters by modifying machine profiles, job script templates, and application heuristics.
+PerfPredict is designed to be portable across different High Performance Computing (HPC) sites and extensible to new scientific applications. This guide walks you through the process of adapting PerfPredict to a new site or adding support for a new application.
 
-This guide walks you through the necessary steps to port PerfPredict to a new site.
+---
 
-## Step 1: Machine Profile Configuration
+## Part 1: Adding a New Application
+
+Adding support for a new application (e.g., GROMACS, CP2K) requires implementing a predictor class and registering it within the PerfPredict pipeline.
+
+### Step 1: Implement the Predictor Class
+Create a new module in `perfpredict/apps/` (e.g., `perfpredict/apps/myapp.py`) that inherits from `BasePredict`.
+
+**Requirements:**
+- **Parsing Logic**: Implement the constructor or helper methods to parse the application's input files and store key parameters (e.g., number of atoms, k-points, energy cutoffs) as internal state.
+- **Feature Extraction**: Implement `get_feats()`. This method must return a dictionary of numeric/categorical features used as inputs for the ML regression models.
+- **Prediction Logic**: Implement `predict()`. This should handle:
+    - `quick` mode: Use a heuristic-based approach to return a recommended number of nodes/cores.
+    - `model` mode: Call the ML model inference (via `perfpredict.model.predict`) to estimate resources.
+- **Command Generation**: Implement `get_cmd()` to return the correct MPI/GPU execution string (e.g., `mpirun -np {n} myapp.x`).
+
+### Step 2: Registration and Integration
+Once the predictor is implemented, integrate it into the system:
+
+1. **CLI & API Registration**: Add the new application class to the application mapping in `perfpredict/cli/main.py` and `perfpredict/agent/api.py`.
+2. **Prediction Wrapper**: Implement a corresponding prediction function (e.g., `predict_myapp(args, pred)`) in `perfpredict/model/predict.py` to handle the specific workflow of the application.
+
+### Step 3: Model Generation & Heuristics
+To enable `model` and `quick` modes:
+- **Train ML Model**: Use the training pipeline to generate `.skops` model files:
+  ```bash
+  python scripts/run_train.py --app myapp
+  ```
+- **Define Heuristics**: Add application-specific heuristic parameters to `perfpredict/utils/heuristics.py` to support the `quick` mode recommendations.
+
+---
+
+## Part 2: Site Adaptation (Porting to New Hardware)
+
+Porting PerfPredict to a new cluster involves modifying machine profiles, job script templates, and application heuristics.
+
+### Step 1: Machine Profile Configuration
 
 The core hardware specifications are managed in `perfpredict/utils/machine.py`.
 
-### Updating Machine Profiles
-The `MachineInfo` class contains a `MACHINE_PROFILES` dictionary. To add a new site, create a new entry in this dictionary:
+#### Updating Machine Profiles
+The `MachineInfo` class contains a `MACHINE_PROFILES` dictionary. To add a new site, create a new entry:
 
 ```python
 MACHINE_PROFILES: dict[str, dict[str, Any]] = {
     "asp2a": {
         "cards_per_node": 4,
         "cores_per_node": 128,
-        "memory_per_node": 440,  # GB
-        "net": "100 Gb/sec (4X EDR)",  # ibstatus
-        "cpu": "AMD EPYC 7713 64-Core Processor",  # lscpu
-        "gpu": "NVIDIA A100-SXM4-40GB",  # nvidia-smi --query-gpu name --format=csv
+        "memory_per_node": 440,
+        "net": "100 Gb/sec (4X EDR)",
+        "cpu": "AMD EPYC 7713 64-Core Processor",
+        "gpu": "NVIDIA A100-SXM4-40GB",
         "scheduler": "pbs",
         "default_queue": "normal",
         "mpi_launcher": "mpirun",
-    }
+    },
     "your_site_id": {
-        "cores_per_node": 64,  # Replace with your node's CPU count
-        "cards_per_node": 2,    # Replace with your node's GPU count
-        "memory_per_node": 256, # Replace with your node's memory in GB
-        "net": "100 Gb/sec (4X EDR)",  # Interconnects, obtained via ibstatus
-        "cpu": "AMD EPYC 7713 64-Core Processor",  # CPU, obtained via lscpu
-        "gpu": "NVIDIA A100-SXM4-40GB",  # GPU, obtained via nvidia-smi --query-gpu name --format=csv
+        "cores_per_node": 64,
+        "cards_per_node": 2,
+        "memory_per_node": 256,
+        "net": "100 Gb/sec (4X EDR)",
+        "cpu": "AMD EPYC 7713 64-Core Processor",
+        "gpu": "NVIDIA A100-SXM4-40GB",
         "scheduler": "slurm",  # "pbs" or "slurm"
         "default_queue": "batch",
         "mpi_launcher": "srun",
@@ -38,7 +73,9 @@ MACHINE_PROFILES: dict[str, dict[str, Any]] = {
 }
 ```
 
-### Site Detection
+**IMPORTANT**: Adding a new `site_id` here is not enough. You **must** also add a corresponding `HeuristicsProfile` for your site in `perfpredict/utils/heuristics.py` within the `SITES_PROFILES` dictionary. Failure to do so will cause a `ValueError` when calling `HeuristicsManager`.
+
+#### Site Detection
 PerfPredict identifies the current site by checking the system hostname. Update the `MachineInfo` logic to recognize your site:
 
 ```python
@@ -47,89 +84,85 @@ hostname = socket.gethostname()
 if "your-site-hostname" in hostname:
     self.site_id = "your_site_id"
 else:
-    self.site_id = "asp2a" # Default
+    self.site_id = "asp2a"  # Default
 ```
 
 ---
 
-## Step 2: Job Script Generation
+### Step 2: Job Script Generation
 
 Resource requests are formulated in `perfpredict/utils/pbs.py`.
 
-### Adapting Resource Request Strings
-If your site uses a different scheduler (e.g., Slurm) or a different PBS syntax, you must modify the `PbsScriptGenerator` class. 
+#### Adapting Resource Request Strings
+If your site uses a different scheduler or a different PBS syntax, modify the `PbsScriptGenerator` class. 
 
-For example, if you need to change the `#PBS -l select` format to match your site's required flags:
-
+For example, if you need to change the `#PBS -l select` format:
 ```python
 # Example modification for a different PBS format
 # From: select={nodes}:ncpus={cores}:mpiprocs={cores}:ompthreads=1:mem={mem}GB
 # To: select={nodes}:ncpus={cores}:mem={mem}GB
 ```
 
-If you are porting to Slurm, you will need to replace the `#PBS` flags with `#SBATCH` flags and update the `generate_script` method to use Slurm's resource specification logic.
+**Custom Schedulers**: If the target site uses a scheduler other than PBS or Slurm, you should implement a new generator class following the pattern of `PbsScriptGenerator` and update the factory logic to instantiate the correct generator based on the `machine_profile`.
 
 ---
 
-## Step 3: Calibrating Application Heuristics
+### Step 3: Calibrating Application Heuristics
 
 The "Quick" mode recommendations are based on hardcoded heuristics in the application modules.
 
-### Location of Heuristics
-- **VASP**: `perfpredict/apps/vasp.py`
-- **Quantum ESPRESSO**: `perfpredict/apps/qe.py`
+#### Location of Heuristics
+Heuristics are centralized in the `HeuristicsManager` and `HeuristicsProfile` classes located in `perfpredict/utils/heuristics.py`.
 
-### Benchmarking for New Heuristics
+#### Benchmarking for New Heuristics
 To set accurate recommendations, perform a set of benchmark runs on your local site:
 1. Run a series of calculations with varying system sizes (atoms $\times$ k-points).
 2. Identify the point where parallel efficiency drops below 80%.
 3. Calculate the ratio: $\text{Resource} / (\text{Atoms} \times \text{k-points})$.
 
-Update the constants in the `_predict_general` method of the respective app class:
-
-```python
-# Example: Updating VASP CPU heuristics
-# Regular DFT: 1 node per 100 atoms per k-point
-recommendation = (atoms * kpoints) / 100 
-```
-
-Replace the `100` with your benchmarked value.
+Update the `HeuristicsProfile` for your site in `perfpredict/utils/heuristics.py` by modifying constants such as:
+- `cpu_reg_threshold`: Atom count threshold for regular DFT CPU nodes.
+- `cpu_hybrid_threshold`: Atom count threshold for hybrid DFT CPU nodes.
+- `gpu_reg_threshold`: Atom count threshold for regular DFT GPU cards.
+- `gpu_hybrid_threshold`: Atom count threshold for hybrid DFT GPU cards.
+- `cpu_small_reg_mult` / `cpu_small_hybrid_mult`: Multipliers for small systems.
+- `soc_scale`: Multiplier for SOC calculations.
 
 ---
 
-## Step 4: Configuring ML Scaling Analysis
+### Step 4: Configuring ML Scaling Analysis
 
 The ML-based efficiency analysis in `perfpredict/model/predict.py` is tied to the node architecture of the site.
 
-### Update Scan Ranges and Baselines
+#### Update Scan Ranges and Baselines
 The `proc_range` determines which processor counts are predicted. This should be aligned with your site's node size.
 
 ```python
 # In perfpredict/model/predict.py
 # If your node size is 64 cores instead of 128:
-cpu_range = range(64, 4097, 64) 
+cpu_range = range(64, 4097, 64)
 ```
 
 Additionally, update the **efficiency baseline**:
 - **CPU**: Set the baseline to 1 full node (e.g., 64 CPUs).
 - **GPU**: Set the baseline to 1 GPU card.
 
-### Efficiency Threshold
+#### Efficiency Threshold
 The "optimal" recommendation is currently based on a $\ge 80\%$ efficiency threshold. This can be adjusted if your hardware exhibits different scaling characteristics.
 
 ---
 
-## Step 5: Training Site-Specific Models
+### Step 5: Training Site-Specific Models
 
 For the most accurate results in `model` mode, you should train the regression models on your own site's timing data.
 
-### Data Collection
+#### Data Collection
 Use the `data_ingestion` utility to parse your completed job metadata into a CSV:
 ```bash
 python scripts/run_dataingestion.py --app vasp --input /path/to/job/metadata
 ```
 
-### Training the Model
+#### Training the Model
 Run the training pipeline to generate new `.skops` model files:
 ```bash
 python scripts/run_train.py --app vasp
