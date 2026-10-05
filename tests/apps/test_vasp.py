@@ -8,14 +8,11 @@ def vasp_input_dir(tmp_path):
     input_dir.mkdir()
 
     # Create basic VASP files
-    incar = input_dir / "INCAR"
-    incar.write_text("ENCUT = 400\nISPIN = 2\nLHFCALC = .TRUE.\n")
-
-    kpoints = input_dir / "KPOINTS"
-    kpoints.write_text("Automatic mesh\n0\nMonkhorst-Pack\n2 2 2\n0 0 0")
-
-    poscar = input_dir / "POSCAR"
-    poscar.write_text("""
+    (input_dir / "INCAR").write_text("ENCUT = 400\nISPIN = 2\nLHFCALC = .TRUE.\n")
+    (input_dir / "KPOINTS").write_text(
+        "Automatic mesh\n0\nMonkhorst-Pack\n2 2 2\n0 0 0"
+    )
+    (input_dir / "POSCAR").write_text("""
 1.0
 10.0 0.0 0.0
 0.0 10.0 0.0
@@ -26,9 +23,7 @@ Direct
 0.0 0.0 0.0
 0.25 0.25 0.25
 """)
-
-    potcar = input_dir / "POTCAR"
-    potcar.write_text("ZVAL = 4.0\nENMAX = 300.0\n")
+    (input_dir / "POTCAR").write_text("ZVAL = 4.0\nENMAX = 300.0\n")
 
     return str(input_dir)
 
@@ -48,17 +43,48 @@ def test_vasp_predict_unsupported(tmp_path):
     input_dir = tmp_path / "vasp_unsupported"
     input_dir.mkdir()
 
-    incar = input_dir / "INCAR"
-    incar.write_text("ALGO = GW\n")
+    (input_dir / "INCAR").write_text("ALGO = GW\n")
+    (input_dir / "KPOINTS").write_text("L\n1\n0 0 0\n0 0 0")
+    (input_dir / "POSCAR").write_text("1.0\n1 0 0\n0 1 0\n0 0 1\n1\nSi\nDirect\n0 0 0")
+    (input_dir / "POTCAR").write_text("ZVAL = 4.0\nENMAX = 300.0\n")
 
-    kpoints = input_dir / "KPOINTS"
-    kpoints.write_text("L\n1\n0 0 0\n0 0 0")
+    predictor = VASPPredict(input=str(input_dir))
+    assert predictor.unsupported_calc is True
 
-    poscar = input_dir / "POSCAR"
-    poscar.write_text("1.0\n1 0 0\n0 1 0\n0 0 1\n1\nSi\nDirect\n0 0 0")
 
-    potcar = input_dir / "POTCAR"
-    potcar.write_text("ZVAL = 4.0\nENMAX = 300.0\n")
+# --- Distributed from test_parsing_robustness.py ---
+
+
+def test_vasp_robustness_malformed_incar(tmp_path):
+    input_dir = tmp_path / "vasp_malformed"
+    input_dir.mkdir()
+
+    # Create a malformed INCAR with a non-numeric KPAR
+    (input_dir / "INCAR").write_text("KPAR = not_a_number\nENCUT = 400")
+
+    # Create dummy POSCAR and POTCAR to avoid FileNotFoundError
+    (input_dir / "POSCAR").write_text(
+        "VASP 5\n1.0\n0.0 0.0 0.0\n0.0 0.0 0.0\n0.0 0.0 0.0\n1\nSi\n0.0 0.0 0.0\nDirect\n0.0 0.0 0.0\n"
+    )
+    (input_dir / "POTCAR").write_text("ZVAL = 4.0\nENMAX = 300.0")
+    (input_dir / "KPOINTS").write_text("K-Points\n1\nMonkhorst-Pack\n0 0 0")
+
+    predictor = VASPPredict(input=str(input_dir))
+    # kpar should fallback to default 1 and not crash
+    assert predictor.kpar == 1
+
+
+def test_vasp_robustness_invalid_poscar(tmp_path):
+    input_dir = tmp_path / "vasp_invalid_poscar"
+    input_dir.mkdir()
+
+    (input_dir / "INCAR").write_text("ENCUT = 400")
+    # Malformed POSCAR: scaling factor is not a number
+    (input_dir / "POSCAR").write_text(
+        "VASP 5\nnot_a_number\n0 0 0\n0 0 0\n0 0 0\n1\nSi\n1 0 0 0\nDirect\n0 0 0"
+    )
+    (input_dir / "POTCAR").write_text("ZVAL = 4.0\nENMAX = 300.0")
+    (input_dir / "KPOINTS").write_text("K-Points\n1\nMonkhorst-Pack\n0 0 0")
 
     predictor = VASPPredict(input=str(input_dir))
     assert predictor.unsupported_calc is True

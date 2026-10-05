@@ -2,6 +2,7 @@ from perfpredict.utils.parser import parse_args
 from perfpredict.apps.vasp import VASPPredict
 from perfpredict.apps.qe import QEPredict
 from perfpredict.apps.gromacs import GromacsPredict
+from perfpredict.utils.machine import MachineInfo
 from perfpredict.utils.pbs import PbsScriptGenerator
 
 PREDICTOR_MAP = {
@@ -14,6 +15,11 @@ PREDICTOR_MAP = {
 def main():
     args = parse_args()
 
+    if args.machine:
+        # Validate up front, then pin the profile process-wide so the
+        # MachineInfo() constructions deeper in the call stack use it.
+        MachineInfo.set_override(args.machine)
+
     if args.mode not in ["quick", "model"]:
         raise ValueError("Invalid input for --mode. Valid options: 'quick' or 'model'.")
 
@@ -22,7 +28,11 @@ def main():
         raise ValueError(f"Unsupported application: {args.app}")
 
     pred = predictor_cls(input=args.input)
-    gpu_cards, cpu_nodes, cpu_cores = pred.predict(args)
+    result = pred.predict(args)
+
+    # Apps may return (gpu, nodes, cores) or (gpu, nodes, cores, walltime)
+    gpu_cards, cpu_nodes, cpu_cores = result[:3]
+    walltime = result[3] if len(result) > 3 else None
 
     if gpu_cards is None and cpu_nodes is None and cpu_cores is None:
         return
@@ -40,6 +50,7 @@ def main():
         cmd_gpu=cmd_gpu,
         project_id=args.project_id,
         env_file=args.env_file,
+        walltime=walltime or 12,
     ).generate_script()
 
     if args.print_job_script:

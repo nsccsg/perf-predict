@@ -60,6 +60,18 @@ def parse_args():
         "--env-file", dest="env_file", type=str, help="File name for environment setup."
     )
 
+    # machine profile override
+    parser.add_argument(
+        "--machine",
+        dest="machine",
+        type=str,
+        default=None,
+        help=(
+            "Override the auto-detected HPC machine profile "
+            "(e.g. asp2a). Unknown names are rejected."
+        ),
+    )
+
     # debug flag.
     parser.add_argument(
         "--debug",

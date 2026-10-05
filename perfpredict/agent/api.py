@@ -76,7 +76,15 @@ def predict_resources(
     warnings: list[str] = []
 
     with contextlib.redirect_stdout(stdout_buffer):
-        gpu_cards, cpu_nodes, cpu_cores = predictor.predict(Args(mode=mode))
+        result = predictor.predict(Args(mode=mode))
+
+    # Apps may return (gpu, nodes, cores) or (gpu, nodes, cores, walltime)
+    gpu_cards, cpu_nodes, cpu_cores = result[:3]
+    walltime_hours = result[3] if len(result) > 3 else None
+
+    if walltime_hours is None and hasattr(predictor, "estimate_walltime"):
+        with contextlib.suppress(Exception):
+            walltime_hours = predictor.estimate_walltime()
 
     captured = stdout_buffer.getvalue()
 
@@ -102,4 +110,5 @@ def predict_resources(
         command_gpu=cmd_gpu,
         metadata=_safe_get_metadata(predictor),
         warnings=warnings,
+        walltime_hours=walltime_hours,
     )

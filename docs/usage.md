@@ -5,6 +5,23 @@ Navigate to the pages below for usage instructions for various applications.
 - [VASP](apps/vasp.md)
 - [Quantum ESPRESSO](apps/qe.md)
 
+# Selecting the target machine
+PerfPredict ships with site profiles for NSCC Singapore's systems:
+
+| `--machine` value | System | GPUs |
+|---|---|---|
+| `asp2a` | ASPIRE 2A | NVIDIA A100 |
+| `asp2b` | ASPIRE 2B | NVIDIA H200 |
+
+The machine profile determines the node hardware used in recommendations (cores/cards per node, memory, GPU type), the heuristic thresholds, and the generated PBS job scripts.
+
+- When run on a cluster login node, the machine is detected automatically from the hostname.
+- To target a specific machine (e.g. when running off-cluster), pass `--machine`:
+  ```bash
+  python scripts/run_perfpredict.py --mode quick --app vasp --input ./inputs --machine asp2b
+  ```
+- If no machine is detected or specified, PerfPredict falls back to ASPIRE 2A (`asp2a`) with a warning. Unknown `--machine` names raise an error.
+
 # Automatic generation of PBS job scripts
 PerfPredict will automatically generate PBS job scripts for CPU execution and GPU execution. GPU job scripts will only be generated if the job is deemed to run efficiently on GPUs.
 

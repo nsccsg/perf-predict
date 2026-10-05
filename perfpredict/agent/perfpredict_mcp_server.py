@@ -68,6 +68,9 @@ def explain_recommendation(recommendation: dict[str, Any]) -> str:
     cpu_nodes = resources.get("cpu_nodes")
     cpu_cores = resources.get("cpu_cores")
     gpu_cards = resources.get("gpu_cards")
+    walltime_hours = recommendation.get(
+        "walltime_hours", resources.get("walltime_hours")
+    )
 
     parts = []
 
@@ -79,6 +82,12 @@ def explain_recommendation(recommendation: dict[str, Any]) -> str:
 
     if gpu_cards:
         parts.append(f"PerfPredict recommends {gpu_cards} GPU card(s).")
+
+    if walltime_hours:
+        parts.append(
+            f"Estimated walltime is {walltime_hours} hour(s); "
+            "this can be overridden if you expect a longer run."
+        )
 
     if not parts:
         return "PerfPredict did not return a concrete resource recommendation."

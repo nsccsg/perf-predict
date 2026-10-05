@@ -16,6 +16,7 @@ class PbsScriptGenerator:
         cmd_gpu: str = None,
         project_id: str = "<projectID>",
         env_file: str = None,
+        walltime: int = 12,
     ):
         """
         Initializes the PbsScriptGenerator with job parameters.
@@ -29,15 +30,24 @@ class PbsScriptGenerator:
             cmd_gpu (str): mpirun command for GPU runs.
             project_id (str): Project ID for input into job script.
             env_file (str): Filename containing environment set-up information.
+            walltime (int): Requested walltime in hours.
         """
         self.job_name = job_name
         self.cmd_cpu = cmd_cpu
         self.cmd_gpu = cmd_gpu
         self.project_id = project_id
         self.env_file = env_file
+        self.walltime = walltime
 
         mach = MachineInfo()
         res = mach.get_resources()
+
+        # OpenMP threads per GPU rank; site-dependent (see MACHINE_PROFILES)
+        self.gpu_omp_threads = int(res["gpu_omp_threads"])
+
+        # Whether mem= must be spelled out in PBS select chunks; some sites
+        # assign memory automatically (see MACHINE_PROFILES)
+        self.pbs_requires_mem = bool(res.get("pbs_requires_mem", True))
 
         if cards is not None:
             if cards > res["cards_per_node"]:
@@ -60,7 +70,7 @@ class PbsScriptGenerator:
             else:
                 self.nodes = int(cores) // res["cores_per_node"]
             self.cores = min(int(cores), res["cores_per_node"])
-            self.mem = min(int(4 * cores), res["memory_per_node"])
+            self.mem = min(int(res["memory_per_core"] * cores), res["memory_per_node"])
         else:
             self.nodes = 1
             self.cores = 1
@@ -101,13 +111,17 @@ class PbsScriptGenerator:
 
         cpu_script, gpu_script = None, None
 
+        # Only spell out mem= when the site requires it; some sites
+        # assign memory automatically based on the nodes requested.
+        mem_suffix = f":mem={int(self.mem)}GB" if self.pbs_requires_mem else ""
+
         if self.cmd_cpu is not None:
             cpu_script = [
                 "#!/bin/bash",
                 f"#PBS -N {self.job_name}",
                 f"#PBS -P {self.project_id}",
-                f"#PBS -l select={int(self.nodes)}:ncpus={int(self.cores)}:mpiprocs={int(self.cores)}:ompthreads=1:mem={int(self.mem)}GB",
-                "#PBS -l walltime=12:00:00",
+                f"#PBS -l select={int(self.nodes)}:ncpus={int(self.cores)}:mpiprocs={int(self.cores)}:ompthreads=1{mem_suffix}",
+                f"#PBS -l walltime={self.walltime}:00:00",
                 "#PBS -j oe",
                 "cd $PBS_O_WORKDIR",
                 "export OMP_NUM_THREADS=1",
@@ -124,11 +138,11 @@ class PbsScriptGenerator:
                 "#!/bin/bash",
                 f"#PBS -N {self.job_name}",
                 f"#PBS -P {self.project_id}",
-                f"#PBS -l select={int(self.gpu_nodes)}:ngpus={int(self.ngpus)}:mpiprocs={int(self.ngpus)}:ompthreads=16",
-                "#PBS -l walltime=12:00:00",
+                f"#PBS -l select={int(self.gpu_nodes)}:ngpus={int(self.ngpus)}:mpiprocs={int(self.ngpus)}:ompthreads={self.gpu_omp_threads}",
+                f"#PBS -l walltime={self.walltime}:00:00",
                 "#PBS -j oe",
                 "cd $PBS_O_WORKDIR",
-                "export OMP_NUM_THREADS=16",
+                f"export OMP_NUM_THREADS={self.gpu_omp_threads}",
                 self.env_str,
                 self.cmd_gpu,
             ]

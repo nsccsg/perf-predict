@@ -149,12 +149,31 @@ class QEPredict(BasePredict):
         if system_block:
             self._parse_namelist_block(system_block.group(1))
 
+        # electron_maxstep lives in &ELECTRONS
+        electrons_block = re.search(r"&electrons\s*(.*?)\s*/", content, re.S | re.I)
+        if electrons_block:
+            self._parse_namelist_block(electrons_block.group(1))
+
         # Key parameters
         self.num_atoms = self._safe_int(self.input_data.get("nat", 0))
         self.num_electrons = self._safe_int(self.input_data.get("nelec", 0))
 
         # ecutwfc for G-vector estimation
         self.ecutwfc = self._safe_float(self.input_data.get("ecutwfc", 0))
+
+        # Walltime estimation parameters
+        # electron_maxstep: max number of SCF iterations per ionic step
+        #   (in &ELECTRONS, QE default 100)
+        # nstep: number of ionic steps for relax/MD runs (in &CONTROL,
+        #   QE default 1 for scf/nscf/bands, 50 otherwise)
+        self.electron_maxstep = self._safe_int(
+            self.input_data.get("electron_maxstep", "100"), 100
+        )
+        calc_type = self.input_data.get("calculation", "scf").lower().strip()
+        default_nstep = "1" if calc_type in {"scf", "nscf", "bands"} else "50"
+        self.nstep = self._safe_int(
+            self.input_data.get("nstep", default_nstep), int(default_nstep)
+        )
 
         # Spin polarization
         nspin = self._safe_int(self.input_data.get("nspin", 1), 1)
@@ -490,22 +509,69 @@ class QEPredict(BasePredict):
 
         cmd_cpu, cmd_gpu = None, None
 
+        # K-point parallelization flag -nk
+        # We recommend -nk if the number of irreducible k-points is a divisor of the total MPI ranks
+        def get_nk_flag(total_ranks):
+            if self.num_kpoints > 1 and total_ranks % self.num_kpoints == 0:
+                return f"-nk {self.num_kpoints}"
+            return ""
+
         if gpu_cards is not None:
-            cmd_gpu = f"mpirun -np {int(gpu_cards)} {exec}"
+            ranks = int(gpu_cards)
+            cmd_gpu = f"mpirun -np {ranks} {exec} {get_nk_flag(ranks)}".strip()
         if cpu_nodes is not None:
-            cmd_cpu = f"mpirun -np {int(cpu_nodes * res['cores_per_node'])} {exec}"
+            ranks = int(cpu_nodes * res["cores_per_node"])
+            cmd_cpu = f"mpirun -np {ranks} {exec} {get_nk_flag(ranks)}".strip()
         elif cpu_cores is not None:
-            cmd_cpu = f"mpirun -np {int(cpu_cores)} {exec}"
+            ranks = int(cpu_cores)
+            cmd_cpu = f"mpirun -np {ranks} {exec} {get_nk_flag(ranks)}".strip()
 
         return cmd_cpu, cmd_gpu
 
     def predict_resources(self):
         if self.unsupported_calc:
             print("\nCannot provide a prediction due to parsing error.")
-            return None, None, None
+            return None, None, None, None
 
         gpu_cards, cpu_nodes, cpu_cores = self._predict_general()
-        return gpu_cards, cpu_nodes, cpu_cores
+        walltime = self.estimate_walltime()
+
+        return gpu_cards, cpu_nodes, cpu_cores, walltime
+
+    def estimate_walltime(self) -> int:
+        """
+        Estimates the required walltime in hours based on a rough scaling law.
+        Returns: walltime in hours (capped at 24h).
+        """
+        # Base cost per electronic step (seconds) - very rough first-cut heuristic
+        # This should be tuned based on actual historical data.
+        BASE_COST = 0.01
+
+        # scaling factor: Time ~ electrons * k-points
+        # We use a conservative estimate for the cost of one electronic step
+        time_per_elec_step = BASE_COST * self.num_electrons * self.num_kpoints
+
+        # Ionic runs (relax/MD) repeat an SCF cycle every ionic step.
+        # For scf/nscf/bands, nstep is ignored by pw.x, so only 1 "ionic" step.
+        calc_type = self.input_data.get("calculation", "scf").lower().strip()
+        if calc_type in {"relax", "vc-relax", "md", "vc-md"}:
+            ionic_steps = max(1, self.nstep)
+        else:
+            ionic_steps = 1
+
+        # Total electronic steps = ionic steps * SCF steps per ionic step
+        total_elec_steps = ionic_steps * self.electron_maxstep
+
+        # Total estimated time in seconds
+        estimated_seconds = time_per_elec_step * total_elec_steps
+
+        # Convert to hours and apply a safety buffer (20%)
+        estimated_hours = (estimated_seconds / 3600.0) * 1.2
+
+        # Round up to nearest hour, minimum 1h, and cap at 24h
+        # (minimum 1h in case electron count could not be determined)
+        walltime = max(1, math.ceil(estimated_hours))
+        return min(walltime, 24)
 
     def _predict_general(self):
         gpu_cards, cpu_nodes, cpu_cores = None, None, None
@@ -535,6 +601,14 @@ class QEPredict(BasePredict):
         elif gpu_cards is not None:
             print(f"   - GPU Recommendation: {int(gpu_cards)} card(s).")
             print(f"     ({desc.get('gpu')})")
+
+        # Walltime recommendation
+        walltime = self.estimate_walltime()
+        print(f"   - Estimated Walltime: {walltime} hour(s).")
+        print(
+            f"     (Based on calculation={self.input_data.get('calculation', 'scf')}, "
+            f"electron_maxstep={self.electron_maxstep}, nstep={self.nstep})"
+        )
 
         print("\n******************************************************************")
         print("")

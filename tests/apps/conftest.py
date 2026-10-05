@@ -55,3 +55,13 @@ def gromacs_class():
             "GromacsPredictor",
         ],
     )
+
+
+def create_input_file(tmp_path, filename, content):
+    """
+    Helper to create a file in a temporary directory.
+    """
+    file_path = tmp_path / filename
+    file_path.parent.mkdir(parents=True, exist_ok=True)
+    file_path.write_text(content)
+    return str(file_path)

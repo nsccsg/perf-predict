@@ -1,6 +1,6 @@
 import re
 
-from perfpredict import __version__
+from perfpredict.__version__ import __version__
 
 SEMVER_REGEX = re.compile(
     r"^(?P<major>0|[1-9]\d*)\.(?P<minor>0|[1-9]\d*)\.(?P<patch>0|[1-9]\d*)"
@@ -10,5 +10,5 @@ SEMVER_REGEX = re.compile(
 
 
 def test_version_matches_semver():
-    matches = SEMVER_REGEX.fullmatch(__version__.__version__)
-    assert matches is not None, f"'{__version__.__version__}' is invalid semer version"
+    matches = SEMVER_REGEX.fullmatch(__version__)
+    assert matches is not None, f"'{__version__}' is invalid semer version"

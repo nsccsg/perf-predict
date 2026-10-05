@@ -111,6 +111,10 @@ class VASPPredict(BasePredict):
             self.lreal = ".TRUE."
         self.ismear = self._safe_int(self.incar_data.get("ISMEAR", "1"), 1)
 
+        # Walltime estimation parameters
+        self.nelm = self._safe_int(self.incar_data.get("NELM", "60"), 60)
+        self.nsw = self._safe_int(self.incar_data.get("NSW", "0"), 0)
+
         # Check for unsupported calculation types
         self.ivdw = self._safe_int(self.incar_data.get("IVDW", "0"), 0)
         loptics = self.incar_data.get("LOPTICS", ".FALSE.").upper().split(" ")[0]
@@ -436,22 +440,50 @@ class VASPPredict(BasePredict):
 
         return cmd_cpu, cmd_gpu
 
-    def predict_resources(self):
+    def predict_resources(self, args=None):
         """
-        Predicts the required resources based on parsed data.
+        Predicts the required resources and estimated walltime based on parsed data.
+        Returns: (gpu_cards, cpu_nodes, cpu_cores, estimated_walltime)
         """
         if self.unsupported_calc:
             print(
                 "\nCannot provide a prediction due to unsupported calculation type or parsing error."
             )
-            return
+            return None, None, None, None
 
         gpu_cards, cpu_nodes, cpu_cores = self._predict_general()
+        walltime = self.estimate_walltime()
 
-        return gpu_cards, cpu_nodes, cpu_cores
+        return gpu_cards, cpu_nodes, cpu_cores, walltime
+
+    def estimate_walltime(self) -> int:
+        """
+        Estimates the required walltime in hours based on a rough scaling law.
+        Returns: walltime in hours (capped at 24h).
+        """
+        # Base cost per electronic step (seconds) - very rough first-cut heuristic
+        # This should be tuned based on actual historical data.
+        BASE_COST = 0.01
+
+        # scaling factor: Time ~ electrons * k-points
+        # We use a conservative estimate for the cost of one electronic step
+        time_per_elec_step = BASE_COST * self.num_electrons * self.num_kpoints
+
+        # Total electronic steps = max(1, NSW) * NELM
+        # If NSW=0, it's a single point calculation (1 ionic step)
+        total_elec_steps = max(1, self.nsw) * self.nelm
+
+        # Total estimated time in seconds
+        estimated_seconds = time_per_elec_step * total_elec_steps
+
+        # Convert to hours and apply a safety buffer (20%)
+        estimated_hours = (estimated_seconds / 3600.0) * 1.2
+
+        # Round up to nearest hour and cap at 24h
+        walltime = math.ceil(estimated_hours)
+        return min(walltime, 24)
 
     def _predict_general(self):
-        """Provides a general recommendation for CPU and GPU resources based on heuristics."""
 
         gpu_cards, cpu_nodes, cpu_cores = None, None, None
 

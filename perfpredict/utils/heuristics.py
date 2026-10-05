@@ -37,17 +37,36 @@ class HeuristicsManager:
             soc_scale=2,
             gpu_type="A100",
         ),
+        # TODO: tune for ASPIRE 2B. Assume same as ASPIRE 2A for now.
+        "asp2b": HeuristicsProfile(
+            cpu_min_atoms=50,
+            cpu_reg_threshold=100.0,
+            cpu_hybrid_threshold=25.0,
+            gpu_min_atoms=50,
+            gpu_reg_threshold=100.0,
+            gpu_hybrid_threshold=25.0,
+            cpu_small_reg_mult=1,
+            cpu_small_hybrid_mult=4,
+            soc_scale=2,
+            gpu_type="H200",
+        ),
     }
 
     def __init__(self, site_id: Optional[str] = None):
         if site_id is None:
-            site_id = MachineInfo().site_id
+            site_id = MachineInfo().machine
 
         self.site_id = site_id
         if site_id not in self.SITES_PROFILES:
             raise ValueError(f"No heuristics profile configured for site '{site_id}'")
 
         self.profile = self.SITES_PROFILES[site_id]
+        if self.profile.cpu_reg_threshold <= 0:
+            raise NotImplementedError(
+                f"Heuristics profile for site '{site_id}' is a scaffold "
+                "with placeholder thresholds; fill in SITES_PROFILES "
+                "before use."
+            )
 
     def predict_resources(
         self, num_atoms: int, num_kpoints: int, is_hybrid: bool, has_soc: bool

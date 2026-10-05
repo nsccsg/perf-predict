@@ -24,7 +24,7 @@ def render_pbs_script(
     project_id: str,
     output_path: str,
     job_name: str = "perfpredict_job",
-    walltime: str = "01:00:00",
+    walltime: str | None = None,
     queue: str | None = None,
     machine_profile: str = "asp2a",
     use_gpu: bool = False,
@@ -34,11 +34,22 @@ def render_pbs_script(
     Render a PBS job script from a PerfPredict recommendation.
 
     This writes a script to output_path but does not submit it.
+
+    If walltime is not specified, the estimated walltime from the
+    recommendation (walltime_hours) is used when available.
     """
     profile = MachineInfo.MACHINE_PROFILES[machine_profile]
 
     resources = recommendation.get("resources", recommendation)
     commands = recommendation.get("commands", recommendation)
+
+    if walltime is None:
+        estimated_hours = recommendation.get("walltime_hours") or resources.get(
+            "walltime_hours"
+        )
+        walltime = (
+            f"{int(estimated_hours):02d}:00:00" if estimated_hours else "12:00:00"
+        )
 
     cpu_nodes = resources.get("cpu_nodes")
     cpu_cores = resources.get("cpu_cores")
@@ -72,20 +83,26 @@ def render_pbs_script(
         ncpus = profile["cores_per_node"]
         mpiprocs = profile["cores_per_node"]
         run_cmd = command_cpu
+        mem_gb = profile["memory_per_node"]
         resource_line = (
             f"#PBS -l select={select}:ncpus={ncpus}:"
-            f"mpiprocs={mpiprocs}:ompthreads={omp_threads}:"
-            f"mem={profile['memory_per_node']}gb"
+            f"mpiprocs={mpiprocs}:ompthreads={omp_threads}"
         )
     else:
         ncpus = cpu_cores
         mpiprocs = ncpus
         run_cmd = command_cpu
+        # Partial-node request: scale memory by the cores requested,
+        # capped at a full node (mirrors pbs.py)
+        mem_gb = min(
+            profile["memory_per_core"] * cpu_cores, profile["memory_per_node"]
+        )
         resource_line = (
             f"#PBS -l select=1:ncpus={ncpus}:"
-            f"mpiprocs={mpiprocs}:ompthreads={omp_threads}:"
-            f"mem={profile['memory_per_node']}"
+            f"mpiprocs={mpiprocs}:ompthreads={omp_threads}"
         )
+    if not use_gpu and profile.get("pbs_requires_mem", True):
+        resource_line += f":mem={mem_gb:g}gb"
 
     if not run_cmd:
         raise ValueError("No run command found in recommendation.")

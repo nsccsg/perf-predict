@@ -1,7 +1,7 @@
 # Introduction
 Domain scientists typically do not have the bandwidth to dig into maximising the performance they can get from high-performance computing systems, resulting in inefficient utilisation of the large-scale resources available to the community.
 
-To this end, this tool aims to help users to know the best amount of resources to use for a calculation. It is currently configured for NSCC Singapore's system, ASPIRE 2A.
+To this end, this tool aims to help users to know the best amount of resources to use for a calculation. It is currently configured for NSCC Singapore's systems, ASPIRE 2A and ASPIRE 2B. The active machine is detected automatically from the hostname when running on a cluster, and can be selected explicitly with the `--machine` flag (see [Usage](usage.md)).
 
 Currently, the tool works for the following applications:
 - [VASP](https://vasp.at/)

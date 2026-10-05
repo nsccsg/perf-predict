@@ -48,3 +48,9 @@ CLAUDE.md
 .claude/
 
 *.pbs
+
+# Training / analysis artifacts (runtime I/O in cwd, do not commit)
+/vasp_training_data.csv
+/vasp_training_report.json
+/parallel_efficiency_chart_*.png
+*.tmp

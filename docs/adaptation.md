@@ -51,13 +51,16 @@ MACHINE_PROFILES: dict[str, dict[str, Any]] = {
     "asp2a": {
         "cards_per_node": 4,
         "cores_per_node": 128,
-        "memory_per_node": 440,
+        "memory_per_node": 440,  # GB
         "net": "100 Gb/sec (4X EDR)",
         "cpu": "AMD EPYC 7713 64-Core Processor",
         "gpu": "NVIDIA A100-SXM4-40GB",
         "scheduler": "pbs",
         "default_queue": "normal",
         "mpi_launcher": "mpirun",
+        "gpu_omp_threads": 16,  # OpenMP threads per GPU rank in GPU jobs
+        "memory_per_core": 4,  # GB/core assumed for partial-node CPU requests
+        "pbs_requires_mem": True,  # mem= must be given in PBS select chunks
     },
     "your_site_id": {
         "cores_per_node": 64,
@@ -69,29 +72,41 @@ MACHINE_PROFILES: dict[str, dict[str, Any]] = {
         "scheduler": "slurm",  # "pbs" or "slurm"
         "default_queue": "batch",
         "mpi_launcher": "srun",
+        "gpu_omp_threads": 8,
+        "memory_per_core": 4,
+        "pbs_requires_mem": False,  # e.g. scheduler assigns memory automatically
     },
 }
 ```
 
-**IMPORTANT**: Adding a new `site_id` here is not enough. You **must** also add a corresponding `HeuristicsProfile` for your site in `perfpredict/utils/heuristics.py` within the `SITES_PROFILES` dictionary. Failure to do so will cause a `ValueError` when calling `HeuristicsManager`.
+**IMPORTANT**: Adding a new `site_id` here is not enough. You **must** also add a corresponding `HeuristicsProfile` for your site in `perfpredict/utils/heuristics.py` within the `SITES_PROFILES` dictionary. Failure to do so will cause a `ValueError` when calling `HeuristicsManager`. A scaffold profile with placeholder thresholds (e.g. `cpu_reg_threshold=0`) will raise `NotImplementedError` until the real values are filled in.
 
 #### Site Detection
-PerfPredict identifies the current site by checking the system hostname. Update the `MachineInfo` logic to recognize your site:
+PerfPredict identifies the current site by matching the system hostname against the `HOSTNAME_PATTERNS` registry. Add a hostname substring for your site:
 
 ```python
 # In perfpredict/utils/machine.py
-hostname = socket.gethostname()
-if "your-site-hostname" in hostname:
-    self.site_id = "your_site_id"
-else:
-    self.site_id = "asp2a"  # Default
+HOSTNAME_PATTERNS: dict[str, str] = {
+    "asp2a": "asp2a",
+    "asp2b": "asp2b",
+    "your-site-hostname": "your_site_id",  # substring match on the hostname
+}
 ```
+
+Detection only activates once a profile exists in `MACHINE_PROFILES` for the match. Resolution precedence is:
+
+1. Explicit `--machine` flag (pinned process-wide via `MachineInfo.set_override()`); unknown names raise, so typos fail loud.
+2. Hostname pattern detection.
+3. `DEFAULT_MACHINE` (currently `asp2a`), with a warning.
 
 ---
 
 ### Step 2: Job Script Generation
 
 Resource requests are formulated in `perfpredict/utils/pbs.py`.
+
+#### Per-site settings from the machine profile
+Before editing `pbs.py`, check whether the machine profile already covers your site: `PbsScriptGenerator` reads `gpu_omp_threads` (OMP threads per GPU rank), `memory_per_core` (memory estimate for partial-node CPU requests), and `pbs_requires_mem` (whether `mem=` must be written into the `select` chunk, or is assigned by the scheduler) from the active profile. Sites like ASPIRE 2B, where the scheduler assigns memory automatically, need only a profile entry — no code change here.
 
 #### Adapting Resource Request Strings
 If your site uses a different scheduler or a different PBS syntax, modify the `PbsScriptGenerator` class. 
@@ -125,8 +140,10 @@ Update the `HeuristicsProfile` for your site in `perfpredict/utils/heuristics.py
 - `cpu_hybrid_threshold`: Atom count threshold for hybrid DFT CPU nodes.
 - `gpu_reg_threshold`: Atom count threshold for regular DFT GPU cards.
 - `gpu_hybrid_threshold`: Atom count threshold for hybrid DFT GPU cards.
+- `cpu_min_atoms` / `gpu_min_atoms`: Below these sizes, a warning is shown that the system may not use the resource efficiently.
 - `cpu_small_reg_mult` / `cpu_small_hybrid_mult`: Multipliers for small systems.
 - `soc_scale`: Multiplier for SOC calculations.
+- `gpu_type`: GPU label used in recommendation output (e.g. `A100` for `asp2a`, `H200` for `asp2b`).
 
 ---
 

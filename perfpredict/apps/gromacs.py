@@ -2,6 +2,7 @@ import os
 import math
 from perfpredict.utils.maths import nearest_power_of_2
 from perfpredict.utils.machine import MachineInfo
+from perfpredict.utils.heuristics import HeuristicsManager
 from perfpredict.apps.base import BasePredict
 
 
@@ -207,13 +208,23 @@ class GromacsPredict(BasePredict):
         # GROMACS GPU acceleration is very effective.
         # Heuristic: 1 GPU per 100k atoms is often sufficient for many systems,
         # but for smaller ones, 1 GPU is enough.
+        # GPU label comes from the active site profile; fall back to a
+        # generic label when the site is unknown or not tuned yet.
+        gpu_label = "GPU"
+        try:
+            gpu_label = HeuristicsManager(
+                site_id=MachineInfo().machine
+            ).profile.gpu_type
+        except (NotImplementedError, ValueError):
+            pass
+
         if self.num_atoms >= 100000:
             gpu_cards = math.ceil(self.num_atoms / 100000)
-            print(f"   - GPU Recommendation: {int(gpu_cards)} A100 card(s).")
+            print(f"   - GPU Recommendation: {int(gpu_cards)} {gpu_label} card(s).")
             print("     (Heuristic: 1 GPU per 100k atoms)")
         elif self.num_atoms > 0:
             gpu_cards = 1
-            print("   - GPU Recommendation: 1 A100 card(s).")
+            print(f"   - GPU Recommendation: 1 {gpu_label} card(s).")
             print("     (Heuristic: 1 GPU is sufficient for < 100k atoms)")
 
         print("\n******************************************************************")

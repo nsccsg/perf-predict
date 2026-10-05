@@ -15,6 +15,9 @@ Based on our benchmarks, we provide some “rules-of-thumb” below to estimate 
 >- **ASPIRE 2A GPU**
 >	- **Regular DFT**: Every 200 atoms ~ 1 A100 card per k-point
 >    - **Hybrid DFT**: Every 100 atoms ~ 4 A100 cards per k-point
+>- **ASPIRE 2B CPU / GPU (H200)**
+>    - The same thresholds currently apply: 2B heuristics follow the 2A benchmarks, pending 2B-specific tuning.
+>    - On ASPIRE 2B (detected from the hostname, or selected with `--machine asp2b`), recommendations refer to H200 cards automatically.
 >
 >Using **GPUs for VASP**, the expected benefits include:
 >- **Faster time-to-solution:** 
