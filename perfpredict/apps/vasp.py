@@ -56,19 +56,19 @@ class VASPPredict(BasePredict):
 
         self._parse_files()
 
-    def predict(self, args):
+    def predict(self, mode, debug=False):
         """
         Predicts resources based on the provided arguments and mode.
         Returns: (gpu_cards, cpu_nodes, cpu_cores)
         """
-        if args.mode == "quick":
+        if mode == "quick":
             return self.predict_resources()
-        elif args.mode == "model":
-            cpu_cores, gpu_cards = predict_vasp(args, self)
+        elif mode == "model":
+            cpu_cores, gpu_cards = predict_vasp(debug, self)
             return gpu_cards, None, cpu_cores
         else:
             raise ValueError(
-                f"Invalid mode: {args.mode}. Valid options are 'quick' and 'model'."
+                f"Invalid mode: {mode}. Valid options are 'quick' and 'model'."
             )
 
     def _get_vasp_exec(self) -> str:

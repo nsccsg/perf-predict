@@ -176,8 +176,4 @@ chmod +x analyse.sh
 ./analyse.sh -t cpu -l "1 2 4 8 16" -r 3
 ```
 
-Get sample results as following. To achieve 80% parallel efficiency for instance, one can opt to use xx CPU nodes.
-
-`TODO sample results`
-
 A similar analysis can be performed for GPU calculations, by replacing `-t cpu` with `-t gpu`, and modifying the input `-l` to some sensible values, say `-l "1 2 4 8"`.

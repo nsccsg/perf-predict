@@ -38,6 +38,18 @@ def parse_args():
         help="Input file or directory (default: ./)",
     )
 
+    # Performance profile.
+    parser.add_argument(
+        "--profile",
+        dest="profile",
+        type=str,
+        default="balanced",
+        help="""Performance profile (default: balanced)
+            economy: 0.5x of recommended resources
+            balanced: 1.0x of recommended resources
+            speed: 2x of recommended resources""",
+    )
+
     # Decide whether to print job script to file.
     parser.add_argument(
         "--print-job-script",

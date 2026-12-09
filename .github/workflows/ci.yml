@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13", "3.14", ""]
+        python-version: ["3.11", "3.12", "3.13", "3.14", ""]
 
     steps:
       - name: Checkout repository
@@ -126,7 +126,7 @@ jobs:
 
     steps:
       - name: Whether the whole test suite passed
-        uses: re-actors/alls-green@v1.2.2
+        uses: re-actors/alls-green@v1.3.0
         with:
           allowed-skips: ${{ toJSON(needs) }}
           jobs: ${{ toJSON(needs) }}
@@ -202,7 +202,7 @@ jobs:
 
     steps:
       - name: Whether the whole test suite passed
-        uses: re-actors/alls-green@v1.2.2
+        uses: re-actors/alls-green@v1.3.0
         with:
           allowed-skips: gen-requirements
           allowed-failures: gen-requirements

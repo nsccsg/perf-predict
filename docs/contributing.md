@@ -31,12 +31,37 @@ Adding a new scientific application is a major contribution. Please refer to the
 To adapt PerfPredict to a new HPC cluster, follow the [Site Adaptation Guide](adaptation.md#part-2-site-adaptation). Key steps include updating `MACHINE_PROFILES` and calibrating `SITES_PROFILES` heuristics.
 
 ### 3. Contributing Job Metadata
-Improving our ML models requires real-world timing data. If you have completed jobs, you can contribute metadata:
-1. Run the data ingestion script:
+Improving our ML models requires real-world timing data. If you have completed jobs, contributing is one step — you only deposit files, never generate data:
+
+**For contributors:**
+1. Grab `scripts/deposit_vasp.py` from this repo (a single dependency-free Python file — copy it anywhere and run it).
+2. For each completed VASP job (folder with `INCAR`, `POSCAR`, `KPOINTS`, `POTCAR`, `OUTCAR`):
    ```bash
-   python scripts/run_dataingestion.py --app vasp --input ./dir/to/input/files
+   python deposit_vasp.py /path/to/completed_job --to /path/to/drop-dir
    ```
-2. Share the generated CSV file with the PerfPredict maintainers.
+   The script validates the folder and copies it into the drop directory under a `<YYYYMMDD>_<hash>` name (hash of the OUTCAR — the same job always maps to the same folder, so re-depositing just refreshes it). You are done; no CSVs or installs on your side.
+
+   *Alternative:* if you already have `perfpredict` installed and want deposits wired into your own job-postprocessing scripts, use the API instead of the script:
+   ```python
+   from perfpredict.utils.deposit import deposit_vasp_job, DepositValidationError
+
+   try:
+       result = deposit_vasp_job("/scratch/jobs/si_run1", "/project/deposits")
+       print("deposited at", result.path)  # e.g. /project/deposits/20261208_a3f2b1c9
+   except DepositValidationError as e:
+       print("incomplete job:", e.problems)
+   ```
+
+**For maintainers:**
+Run the ingestion over the drop directory (safe to re-run; already-ingested and duplicate jobs are skipped):
+   ```bash
+   perfpredict-ingest /path/to/drop-dir --machine asp2a
+   ```
+Ingested jobs move to `_processed/`; rejected ones move to `_failed/` with a `.failure_reason` file (notify the depositor to fix and re-deposit).
+
+*Drop directory permissions:* depositors only need `wx` on the drop dir (they create folders, never list or read). The deposit tool creates each deposit owner-only (`700`/`600`) regardless of the depositor's umask, so co-depositors cannot read each other's jobs.
+
+> The previous `scripts/run_dataingestion.py` entry point is deprecated; the deposit pipeline above replaces it.
 
 ## Development Workflow
 

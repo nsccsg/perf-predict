@@ -145,7 +145,7 @@ def plot_png(x, y, is_gpu):
     fig.savefig(f"parallel_efficiency_chart_{device}.png")
 
 
-def predict_vasp(args, pred):
+def predict_vasp(pred, debug=False):
     feats = pred.get_feats()
     feats_to_bool = ["is_hybrid", "is_spin_polarized", "has_soc", "is_ldau"]
     for feat in feats_to_bool:
@@ -155,7 +155,7 @@ def predict_vasp(args, pred):
             feats[feat] = 0
     feats["algo"] = get_vasp_algo(feats["algo"])
 
-    if args.debug:
+    if debug:
         print(feats)
 
     cpu_cores, gpu_cards = None, None
@@ -248,7 +248,7 @@ def predict_vasp(args, pred):
             best_config = valid_configs.iloc[-1]
             MARGINAL_THRESHOLD = 0.05
 
-            if args.debug:
+            if debug:
                 print("\n--- Analyzing Marginal Utility ---")
 
             if len(valid_configs) >= 2:
@@ -260,7 +260,7 @@ def predict_vasp(args, pred):
 
                     speedup_pct = (new_time - current_time) / current_time
 
-                    if args.debug:
+                    if debug:
                         print(
                             f"  Comparing {int(best_config['nproc'])} -> {int(candidate['nproc'])} processors: "
                             f"Speedup = {speedup_pct:.1%}"
@@ -301,14 +301,14 @@ def predict_vasp(args, pred):
     return cpu_cores, gpu_cards
 
 
-def predict_qe(args, pred):
+def predict_qe(pred, debug=False):
     """Predicts resources for Quantum ESPRESSO using ML models."""
     feats = pred.get_feats()
     # Ensure bools are ints
     for feat in ["is_hybrid", "is_spin_polarized", "has_soc"]:
         feats[feat] = 1 if feats[feat] else 0
 
-    if args.debug:
+    if debug:
         print(feats)
 
     cpu_cores, gpu_cards = None, None

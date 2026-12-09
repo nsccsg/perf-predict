@@ -10,13 +10,6 @@ from perfpredict.apps.qe import QEPredict
 from perfpredict.apps.vasp import VASPPredict
 
 
-class Args:
-    """Small compatibility object for existing predict(args) methods."""
-
-    def __init__(self, mode: str):
-        self.mode = mode
-
-
 def _build_predictor(app: str, input_path: str):
     app_normalized = app.lower()
 
@@ -76,7 +69,7 @@ def predict_resources(
     warnings: list[str] = []
 
     with contextlib.redirect_stdout(stdout_buffer):
-        result = predictor.predict(Args(mode=mode))
+        result = predictor.predict(mode)
 
     # Apps may return (gpu, nodes, cores) or (gpu, nodes, cores, walltime)
     gpu_cards, cpu_nodes, cpu_cores = result[:3]

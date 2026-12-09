@@ -4,6 +4,7 @@ from perfpredict.apps.qe import QEPredict
 from perfpredict.apps.gromacs import GromacsPredict
 from perfpredict.utils.machine import MachineInfo
 from perfpredict.utils.pbs import PbsScriptGenerator
+from perfpredict.utils.heuristics import apply_performance_profile
 
 PREDICTOR_MAP = {
     "vasp": VASPPredict,
@@ -28,7 +29,7 @@ def main():
         raise ValueError(f"Unsupported application: {args.app}")
 
     pred = predictor_cls(input=args.input)
-    result = pred.predict(args)
+    result = pred.predict(args.mode, args.debug)
 
     # Apps may return (gpu, nodes, cores) or (gpu, nodes, cores, walltime)
     gpu_cards, cpu_nodes, cpu_cores = result[:3]
@@ -36,6 +37,10 @@ def main():
 
     if gpu_cards is None and cpu_nodes is None and cpu_cores is None:
         return
+
+    gpu_cards, cpu_nodes, cpu_cores = apply_performance_profile(
+        gpu_cards, cpu_nodes, cpu_cores, args.profile
+    )
 
     cmd_cpu, cmd_gpu = pred.get_cmd(
         gpu_cards=gpu_cards, cpu_nodes=cpu_nodes, cpu_cores=cpu_cores

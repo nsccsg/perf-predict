@@ -10,7 +10,7 @@ name = "perf-predict"
 dynamic = ["version"]
 description = "Performance prediction tool for top applications on NSCC's systems."
 readme = "README.md"
-requires-python = ">= 3.10"
+requires-python = ">= 3.11"
 dependencies = [
     "numpy>=2.2.4",
     "pandas>=2.2.3",
@@ -29,11 +29,6 @@ dev = [
 vasp = [
     "spglib>=2.6.0",
 ]
-pmg = [
-    "mp-api>=0.45.12",
-    "pymatgen>=2025.2.18",
-    {include-group = "vasp"},
-]
 
 [project.optional-dependencies]
 agent = [
@@ -43,6 +38,7 @@ agent = [
 [project.scripts]
 perfpredict-mcp = "perfpredict.agent.perfpredict_mcp_server:main"
 nscc-scheduler-mcp = "perfpredict.agent.scheduler_mcp_server:main"
+perfpredict-ingest = "perfpredict.cli.ingest:main"
 
 [tool.setuptools.dynamic]
 version = {attr = "perfpredict.__version__.__version__"}

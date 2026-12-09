@@ -159,8 +159,40 @@ class HeuristicsManager:
                     "per k-point for regular DFT"
                 )
 
-        # GPU Rounding (ensure even number of cards if > 1)
-        if gpu_cards is not None and gpu_cards % 2 == 1 and gpu_cards > 1:
-            gpu_cards -= 1
-
         return gpu_cards, cpu_nodes, cpu_cores, descriptions
+
+
+def apply_performance_profile(gpu_cards, cpu_nodes, cpu_cores, profile):
+    """
+    Adjusts the predicted resources based on the selected performance profile.
+
+    Args:
+        gpu_cards: Predicted number of GPU cards.
+        cpu_nodes: Predicted number of CPU nodes.
+        cpu_cores: Predicted number of CPU cores.
+        profile (str): Performance profile ('economy', 'balanced', 'speed').
+
+    Returns:
+        Tuple: Adjusted (gpu_cards, cpu_nodes, cpu_cores).
+    """
+    if profile == "economy":
+        multiplier = 0.5
+    elif profile == "balanced":
+        multiplier = 1.0
+    elif profile == "speed":
+        multiplier = 2.0
+    else:
+        raise ValueError(
+            f"Invalid performance profile '{profile}'. "
+            "Valid options are: 'economy', 'balanced', 'speed'."
+        )
+
+    # Apply multiplier to resources
+    if gpu_cards is not None:
+        gpu_cards = max(1, int(gpu_cards * multiplier))
+    if cpu_nodes is not None:
+        cpu_nodes = cpu_nodes * multiplier
+    if cpu_cores is not None:
+        cpu_cores = max(4, int(cpu_cores * multiplier))  # minimum 4 cores
+
+    return gpu_cards, cpu_nodes, cpu_cores

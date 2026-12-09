@@ -88,7 +88,7 @@ The following features are used to train the model, with the dataset split into 
 
 The number of threads is assumed to be 1. Separate models are trained for spin-polarised calculations.
 
-A future aim is to deploy a data-ingestion pipeline to continuously improve the  regression model to provide more accurate predictions to users.
+Training data is collected through a deposit-based ingestion pipeline: users deposit completed VASP jobs (inputs + `OUTCAR`) into a designated drop directory under a date+content-hash name — either with the dependency-free standalone script (`scripts/deposit_vasp.py`) or, if they have PerfPredict installed, the API (`perfpredict.utils.deposit.deposit_vasp_job()`). Maintainers then run `perfpredict-ingest` to extract the features above into the training CSV. See the [contribution guide](../contributing.md) for the workflow.
 
 Currently, `run_predict` assumes that the trained models are stored in the current working directory. Also, the predictions currently only cover CPU runs.
 

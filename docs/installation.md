@@ -23,25 +23,15 @@ pip install -r requirements.vasp.txt
 pip install .
 python scripts/run_perfpredict.py -V
 ```
-#### pymatgen
-Optionally, you may install `pymatgen` and `mp-api` which is used to generate inputs for initial data collection of VASP metadata for model training.
-```
-pip install -r requirements.pmg.txt
-pip install .
-python scripts/run_perfpredict.py -V
-```
-You'll need to separately generate an API key to access [Materials Project API](https://next-gen.materialsproject.org/api).
 ## Dependency coverage
 Currently tested on following software components:
-- Python 3.10, 3.11, 3.12, 3.13, 3.14
+- Python 3.11, 3.12, 3.13, 3.14
 	- `numpy>=2.2.4,<=2.4.0`
 	- `pandas>=2.2.3,<=2.3.3`
 	- `scikit-learn>=1.7.0,<=1.8.0`
 	- `skops==0.13.0`
 	- `matplotlib>=3.10.8`
 - VASP
-	- `pymatgen>=2025.2.1,<=2025.10.7`
-	- `mp-api>=0.45.12,<=0.45.15`
 	- `spglib==2.6.0`
 # Development <a name="dev"></a>
 We use `uv` to manage the development environment and generate `requirements.txt` files for installation via `conda` and `pip`. One advantage of using `uv` is that there is no need to activate a `venv` or `conda` env each time the shell is reloaded.
@@ -62,8 +52,4 @@ Dependencies for specific scientific software are separated to produce a smaller
 To use `vasp` functionality:
 ```
 uv sync --group vasp
-```
-Optionally install `pymatgen`, which is used to generate input datasets using structures from the Materials Project database.
-```
-uv sync --group pmg
 ```

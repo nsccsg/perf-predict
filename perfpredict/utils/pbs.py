@@ -23,7 +23,7 @@ class PbsScriptGenerator:
 
         Args:
             job_name (str): The name of the job.
-            nodes (int): The number of nodes to request.
+            nodes (float): The number of nodes to request.
             cores (int): The number of processors (cores) per node.
             cmd (str): The command or script to execute.
             cmd_cpu (str): mpirun command for CPU runs.
@@ -61,9 +61,14 @@ class PbsScriptGenerator:
                 self.gpu_nodes = 1
                 self.ngpus = cards
         if nodes is not None:
-            self.nodes = int(nodes)
-            self.cores = res["cores_per_node"]
-            self.mem = res["memory_per_node"]
+            if nodes.is_integer():
+                self.nodes = int(nodes)
+                self.cores = res["cores_per_node"]
+                self.mem = res["memory_per_node"]
+            else:
+                self.nodes = int(nodes * 2)
+                self.cores = int(res["cores_per_node"] * 0.5)
+                self.mem = int(res["memory_per_node"] * 0.5)
         elif cores is not None:
             if cores // res["cores_per_node"] == 0:
                 self.nodes = 1

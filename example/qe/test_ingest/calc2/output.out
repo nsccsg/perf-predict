@@ -1,9 +1,0 @@
-     Parallel version (MPI & OpenMP), running on    1536 processor cores
-     Number of MPI processes:               384
-     Threads/MPI process:                     4
-     
-     GPU acceleration is ACTIVE.
-     
-     electrons    :    1000.00s CPU    1200.00s WALL (       5 calls)
-     
-     PWSCF        :   20m23.28s CPU   25m 4.58s WALL

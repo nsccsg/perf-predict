@@ -51,19 +51,19 @@ class QEPredict(BasePredict):
         else:
             self.unsupported_calc = True
 
-    def predict(self, args):
+    def predict(self, mode, debug=False):
         """
         Predicts resources based on the provided arguments and mode.
         Returns: (gpu_cards, cpu_nodes, cpu_cores)
         """
-        if args.mode == "quick":
+        if mode == "quick":
             return self.predict_resources()
-        elif args.mode == "model":
-            cpu_cores, gpu_cards = predict_qe(args, self)
+        elif mode == "model":
+            cpu_cores, gpu_cards = predict_qe(debug, self)
             return gpu_cards, None, cpu_cores
         else:
             raise ValueError(
-                f"Invalid mode: {args.mode}. Valid options are 'quick' and 'model'."
+                f"Invalid mode: {mode}. Valid options are 'quick' and 'model'."
             )
 
     def _resolve_input_file(self):

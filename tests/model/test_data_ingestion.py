@@ -127,3 +127,29 @@ def test_parse_outcar_gpu(tmp_path):
     assert procs == "64"
     assert is_gpu == 1
     assert avg_loop == 5.0 / 5
+
+
+def test_parse_outcar_without_loop_plus_is_not_available(tmp_path):
+    """Without a LOOP+ block the run never completed its first ionic step;
+    the accumulated LOOP: times alone are not a usable estimate, so timing
+    must come back as not available (and the pipeline files the job as
+    failed) instead of a partial-run average."""
+    outcar_file = tmp_path / "OUTCAR"
+    outcar_file.write_text(
+        "    running 32 mpi-ranks, with 1 threads/rank, on 4 nodes\n"
+        "    Iteration      1(  8 )\n"
+        "    LOOP: real time 10.0\n"
+        "    LOOP: real time 12.0\n"
+        "    Broyden mixing: rho\n"
+    )
+
+    assert parse_outcar(str(outcar_file)) == (None,) * 6
+
+
+def test_parse_outcar_loop_without_header_no_crash(tmp_path):
+    """LOOP+ before any 'Iteration 1(' line means no electronic steps were
+    seen; the average must not divide by zero - it reports not-available."""
+    outcar_file = tmp_path / "OUTCAR"
+    outcar_file.write_text("LOOP+ real time 20.0\n")
+
+    assert parse_outcar(str(outcar_file)) == (None,) * 6

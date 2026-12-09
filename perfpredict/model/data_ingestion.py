@@ -11,6 +11,13 @@ def parse_outcar(filepath="OUTCAR"):
     """
     Parses a VASP OUTCAR file for processor count, run type (CPU/GPU),
     and timing information.
+
+    Timing is measured over the first ionic step only: electronic-step
+    times are summed until the first ``LOOP+`` block, which VASP writes
+    when an ionic step completes. An OUTCAR without any ``LOOP+`` (the
+    run never finished its first ionic step) therefore reports timing as
+    not available, and callers must treat the job as having no usable
+    timing.
     """
 
     procs, threads, avg_loop = None, None, None
@@ -72,7 +79,8 @@ def parse_outcar(filepath="OUTCAR"):
 
                 match_time = re_ion_time.search(line)
                 if match_time:
-                    avg_loop = loop_time / temp_e_steps
+                    if temp_e_steps > 0:
+                        avg_loop = loop_time / temp_e_steps
                     found_loop = True
                     break
 
@@ -132,32 +140,82 @@ def parse_qe_output(filepath):
     return procs, loop_time, is_gpu
 
 
-def parse_vasp_directory(calc_dir):
-    """Parses a single VASP directory for features and target."""
+# Numeric labels for the ALGO feature (regression modelling).
+ALGO_LABELS = {
+    "NORMAL": 1,
+    "FAST": 2,
+    "VERYFAST": 3,
+    "ALL": 4,
+    "DAMPED": 5,
+    "EXACT": 6,
+    "SUBROT": 7,
+    "EIGENVAL": 8,
+    "NONE": 9,
+}
+
+# Boolean features coerced to int before CSV output.
+BOOL_FEATURES = ("is_hybrid", "is_spin_polarized", "has_soc", "is_ldau")
+
+
+def extract_vasp_row(calc_dir):
+    """
+    Extracts one training-data row from a VASP job directory.
+
+    Returns ``(row, None)`` on success or ``(None, reason)`` on failure,
+    where ``reason`` is a short human-readable string suitable for a
+    deposit pipeline's failure report.
+    """
     try:
+        pred = VASPPredict(input=calc_dir)
+        if getattr(pred, "unsupported_calc", False):
+            return None, "unsupported calculation type or parsing error"
+        feats = pred.get_feats()
         outcar = os.path.join(calc_dir, "OUTCAR")
-        feats = VASPPredict(input=calc_dir).get_feats()
         nproc, threads, nodes, loop_time, is_gpu, force_stress_time = parse_outcar(
             outcar
         )
 
         if loop_time is None:
-            logging.warning(f"Could not find CPU time in: {calc_dir}")
-            return None
-        out_feats = {
-            "nproc": nproc,
-            "threads": threads,
-            "nodes": nodes,
-            "is_gpu": is_gpu,
-            "loop_time": loop_time,
-            "force_stress_time": force_stress_time,
-        }
-        feats.update(out_feats)
-        return feats
+            return None, "no timing info in OUTCAR"
+
+        feats.update(
+            {
+                "nproc": nproc,
+                "threads": threads,
+                "nodes": nodes,
+                "is_gpu": is_gpu,
+                "loop_time": loop_time,
+                "force_stress_time": force_stress_time,
+            }
+        )
+        return feats, None
 
     except Exception as e:
-        logging.error(f"Failed to parse {calc_dir}: {e}")
-        return None
+        return None, f"parse error: {e}"
+
+
+def normalize_vasp_row(row):
+    """
+    Coerces a raw VASP row to its stored form: booleans to ints and
+    the ALGO label to its numeric code. Returns a new dict.
+    """
+    out = dict(row)
+    for feat in BOOL_FEATURES:
+        if feat in out:
+            out[feat] = int(bool(out[feat]))
+    if "algo" in out:
+        algo = str(out["algo"]).upper()
+        if algo in ALGO_LABELS:
+            out["algo"] = ALGO_LABELS[algo]
+    return out
+
+
+def parse_vasp_directory(calc_dir):
+    """Parses a single VASP directory for features and target."""
+    row, reason = extract_vasp_row(calc_dir)
+    if row is None:
+        logging.warning(f"Could not ingest {calc_dir}: {reason}")
+    return row
 
 
 def parse_qe_directory(calc_dir):
@@ -207,10 +265,23 @@ def parse_qe_directory(calc_dir):
 
 
 def ingest_data():
+    """
+    Legacy one-shot ingestion over a static tree of job directories.
+
+    .. deprecated::
+        Use the ``perfpredict-ingest`` console script (deposit pipeline in
+        ``perfpredict.model.ingest_pipeline``), which validates, moves and
+        deduplicates deposits. This wrapper keeps the old semantics:
+        re-runnable scan of one directory level, CSV appended to the
+        current working directory, no moves and no ledger.
+    """
+    logging.warning(
+        "ingest_data() is deprecated; use the perfpredict-ingest command instead."
+    )
     args = parse_args()
     mach = MachineInfo()
     res = mach.get_resources()
-    base_archive_dir = args.input_dir
+    base_archive_dir = args.input
     all_calc_dirs = [
         os.path.join(base_archive_dir, d) for d in os.listdir(base_archive_dir)
     ]
@@ -221,40 +292,26 @@ def ingest_data():
             if args.app == "vasp":
                 data_point = parse_vasp_directory(calc_dir)
                 if data_point:
-                    data_point.update(res)
-                    all_data.append(data_point)
+                    all_data.append(normalize_vasp_row(data_point))
             elif args.app == "qe":
                 data_point = parse_qe_directory(calc_dir)
                 if data_point:
-                    data_point.update(res)
                     all_data.append(data_point)
 
+    if not all_data:
+        logging.warning(f"No {args.app} data points were successfully ingested.")
+        return
+
+    for data_point in all_data:
+        data_point.update(res)
     df = pd.DataFrame(all_data)
 
     if args.app == "vasp":
-        feats_to_bool = ["is_hybrid", "is_spin_polarized", "has_soc", "is_ldau"]
-        for feat in feats_to_bool:
-            df[feat] = (df[feat]).astype(int)
-        # Use numeric labels for regression modelling.
-        df.loc[df["algo"] == "NORMAL", "algo"] = 1
-        df.loc[df["algo"] == "FAST", "algo"] = 2
-        df.loc[df["algo"] == "VERYFAST", "algo"] = 3
-        df.loc[df["algo"] == "ALL", "algo"] = 4
-        df.loc[df["algo"] == "DAMPED", "algo"] = 5
-        df.loc[df["algo"] == "EXACT", "algo"] = 6
-        df.loc[df["algo"] == "SUBROT", "algo"] = 7
-        df.loc[df["algo"] == "EIGENVAL", "algo"] = 8
-        df.loc[df["algo"] == "NONE", "algo"] = 9
         df.to_csv("vasp_training_data.csv", mode="a+", index=False)
-
     elif args.app == "qe":
-        if not df.empty:
-            feats_to_bool = ["is_hybrid", "is_spin_polarized", "has_soc"]
-            for feat in feats_to_bool:
-                if feat in df.columns:
-                    df[feat] = (df[feat]).astype(int)
-            df.to_csv("qe_training_data.csv", index=False)
-        else:
-            logging.warning("No QE data points were successfully ingested.")
+        for feat in ("is_hybrid", "is_spin_polarized", "has_soc"):
+            if feat in df.columns:
+                df[feat] = df[feat].astype(bool).astype(int)
+        df.to_csv("qe_training_data.csv", index=False)
 
     return

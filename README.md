@@ -34,7 +34,7 @@ PerfPredict is developed by [National Supercomputing Centre (NSCC) Singapore](ht
 - AI Agent Integration (MCP Support)
 
 # Quick start
-Using Python 3.10 and above, install PerfPredict as follows:
+Using Python 3.11 and above, install PerfPredict as follows:
 
 ## 1. Install PerfPredict: 
 - `pip` (`venv`)
@@ -65,8 +65,9 @@ Note that `conda` based installations are currently not supported due to usage o
 
 ## 2. Run a prediction
 
-Load up a VASP input set (INCAR, KPOINTS, POSCAR, POTCAR) in a directory, then run PerfPredict as follows: 
+Load up a VASP input set (INCAR, KPOINTS, POSCAR, POTCAR) in a directory, then run PerfPredict either via CLI or API: 
 
+### CLI
 > **Note:** replace `python` with `uv run` if using `uv` to install PerfPredict. In this case, there is no need to manually load a `venv`.
 
 - Using heuristics-based recommendations:
@@ -79,17 +80,21 @@ python scripts/run_perfpredict.py --mode quick --app vasp --input /path/to/input
 python scripts/run_perfpredict.py --mode model --app vasp --input /path/to/inputs
 ```
 
-For Quantum ESPRESSO (QE):
-- Using heuristics-based recommendations:
-```
-python scripts/run_perfpredict.py --mode quick --app qe --input /path/to/inputs
-```
-- Using ML-based scaling predictions:
-```
-python scripts/run_perfpredict.py --mode model --app qe --input /path/to/inputs
-```
-
 Model weights from trained regression models are distributed separately. See [documentation on regression model distribution](docs/model_huggingface.md) for more information.
+
+### API
+PerfPredict provides a Python API that lets you obtain resource recommendations directly within your workflows:
+```
+from perfpredict.api import PerfPredict
+
+gpu_cards, cpu_nodes, cpu_cores = PerfPredict(
+    app="vasp",
+    input_file="./example/vasp/1_grir443/",
+    machine="asp2a",
+    mode="quick")
+
+print(f"Predicted resources: GPU cards: {gpu_cards}, CPU nodes: {cpu_nodes}, CPU cores: {cpu_cores}")
+```
 
 An [example test case](example/vasp/1_grir443/) is provided to illustrate the functionalities of PerfPredict.
 
@@ -103,13 +108,14 @@ For developers looking to port PerfPredict to a new HPC site, see the [Site Adap
 
 # Contributions
 ## Contributing job metadata
-Contributing your job metadata allows for PerfPredict to have better trained models, enabling better function for users! Follow the steps below to generate and share the metadata with us. 
+Contributing your job metadata allows for PerfPredict to have better trained models, enabling better function for users! Contributing is a single step — you only deposit your job files; all data extraction happens on the maintainers' side.
 
-- Run data ingestion script
+1. The deposit tool is `scripts/deposit_vasp.py` from this repo — a single file with no dependencies, run it as-is.
+2. For each completed VASP job, run:
 ```
-python scripts/run_dataingestion.py --app vasp --input /dir/to/input/files
+python scripts/deposit_vasp.py /path/to/completed_job --to /path/to/drop-dir
 ```
-- Share the csv file generated with your NSCC Singapore point of contact
+The script checks the job folder contains `INCAR`, `POSCAR`, `KPOINTS`, `POTCAR` and `OUTCAR`, then copies them into the drop directory under a name like `20261208_a3f2b1c9` (date + a hash of your OUTCAR). (If you have `perfpredict` installed, the same step is available as a Python API: `from perfpredict.utils.deposit import deposit_vasp_job` — see the [contribution guide](docs/contributing.md).)
 
 ## Contributing to the codebase
 You may contribute to PerfPredict's codebase by:

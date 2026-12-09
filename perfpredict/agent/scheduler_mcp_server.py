@@ -94,9 +94,7 @@ def render_pbs_script(
         run_cmd = command_cpu
         # Partial-node request: scale memory by the cores requested,
         # capped at a full node (mirrors pbs.py)
-        mem_gb = min(
-            profile["memory_per_core"] * cpu_cores, profile["memory_per_node"]
-        )
+        mem_gb = min(profile["memory_per_core"] * cpu_cores, profile["memory_per_node"])
         resource_line = (
             f"#PBS -l select=1:ncpus={ncpus}:"
             f"mpiprocs={mpiprocs}:ompthreads={omp_threads}"
